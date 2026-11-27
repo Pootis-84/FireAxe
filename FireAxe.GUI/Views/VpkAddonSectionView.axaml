@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -55,16 +55,5 @@
     <SelectableTextBlock
       Text="{Binding Info.Description}"
       TextWrapping="Wrap"/>
-
-    <Expander
-      Margin="0, 5, 0, 5">
-      <Expander.Header>
-        <TextBlock
-          Text="{x:Static r:Texts.ConflictingDetails}"
-          Classes="Heading1"/>
-      </Expander.Header>
-      <v:VpkAddonConflictingDetailsView
-        DataContext="{Binding ConflictingDetailsViewModel}"/>
-    </Expander>
   </StackPanel>
 </UserControl>

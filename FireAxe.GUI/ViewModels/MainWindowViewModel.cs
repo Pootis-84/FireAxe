@@ -1,4 +1,4 @@
-using Avalonia.Threading;
+﻿using Avalonia.Threading;
 using ReactiveUI;
 using Serilog;
 using System;
@@ -31,7 +31,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
 
         public bool IsAutoUpdateWorkshopItem => _mainWindowViewModel._appSettings.IsAutoUpdateWorkshopItem;
 
-        public VpkAddonConflictCheckSettings VpkAddonConflictCheckSettings => _mainWindowViewModel._vpkAddonConflictCheckSettings;
+        public AddonConflictCheckSettings AddonConflictCheckSettings => _mainWindowViewModel._addonConflictCheckSettings;
     }
 
     private static readonly TimeSpan CheckClipboardInterval = TimeSpan.FromSeconds(0.5);
@@ -58,7 +58,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
     private readonly ObservableAsPropertyHelper<bool> _isEmptyDirectory; 
 
     private readonly AddonRootParentSettings _addonRootParentSettings;
-    private VpkAddonConflictCheckSettings _vpkAddonConflictCheckSettings = VpkAddonConflictCheckSettings.Default;
+    private AddonConflictCheckSettings _addonConflictCheckSettings = AddonConflictCheckSettings.Default;
 
     private DateTime? _lastPushDateTime = null;
 
@@ -117,17 +117,20 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
 
         OpenDirectoryCommand = ReactiveCommand.CreateFromTask(async () =>
         {
-            var path = await ChooseOpenDirectoryInteraction.Handle(Unit.Default);
+            // A library belongs to exactly one game, and every node path, workshop id and push
+            // target is interpreted against it. The game is the one picked in the Game menu.
+            var game = CurrentGame;
+            var path = await ChooseOpenDirectoryInteraction.Handle(game);
             if (path == null)
             {
                 return;
             }
-            if (GamePathUtils.IsAddonsPath(path))
+            if (GamePathUtils.TryGetManagedGame(path) is { } managedGame)
             {
-                await ShowDontOpenGameAddonsDirectoryInteraction.Handle(Unit.Default);
+                await ShowDontOpenGameAddonsDirectoryInteraction.Handle(managedGame);
                 return;
             }
-            await OpenDirectoryAsync(path);
+            await OpenDirectoryAsync(path, game);
         });
         CloseDirectoryCommand = ReactiveCommand.Create(CloseDirectory, _addonRootNotNullObservable);
         ImportCommand = ReactiveCommand.CreateFromTask(ImportAsync, _addonRootNotNullObservable);
@@ -170,11 +173,14 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
         }, _addonRootNotNullObservable);
 
         OpenSettingsWindowCommand = ReactiveCommand.Create(() => _windowManager.OpenSettingsWindow());
+        OpenGameManagementWindowCommand = ReactiveCommand.Create(() => _windowManager.OpenGameManagementWindow());
         OpenProblemListWindowCommand = ReactiveCommand.Create(() => _windowManager.OpenProblemListWindow(), _addonRootNotNullObservable);
         OpenDownloadListWindowCommand = ReactiveCommand.Create(() => _windowManager.OpenDownloadListWindow());
         OpenTagManagerWindowCommand = ReactiveCommand.Create(() => _windowManager.OpenTagManagerWindow(), _addonRootNotNullObservable);
-        OpenVpkConflictListWindowCommand = ReactiveCommand.Create(() => _windowManager.OpenVpkConflictListWindow(), _addonRootNotNullObservable);
-        OpenReplacementOverviewWindowCommand = ReactiveCommand.Create(() => _windowManager.OpenReplacementOverviewWindow(), _addonRootNotNullObservable);
+        OpenAddonConflictListWindowCommand = ReactiveCommand.Create(() => _windowManager.OpenAddonConflictListWindow(), _addonRootNotNullObservable);
+        OpenReplacementOverviewWindowCommand = ReactiveCommand.Create(() => _windowManager.OpenReplacementOverviewWindow(),
+            this.WhenAnyValue(x => x.AddonRoot)
+                .Select(root => root?.Game.HasReplacementSlots == true));
         OpenWorkshopVpkFinderWindowCommand = ReactiveCommand.Create(() => _windowManager.OpenWorkshopVpkFinderWindow());
         OpenFileCleanerWindowCommand = ReactiveCommand.Create(() => _windowManager.OpenFileCleanerWindow(), _addonRootNotNullObservable);
         OpenAddonNameAutoSetterWindowCommand = ReactiveCommand.Create(() => _windowManager.OpenAddonNameAutoSetterWindow(), _addonRootNotNullObservable);
@@ -227,26 +233,33 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
         CheckUpdateCommand = ReactiveCommand.Create(() => CheckUpdate(false));
         RunGameCommand = ReactiveCommand.CreateFromTask(RunGameAsync, _addonRootNotNullObservable);
 
-        _appSettings.WhenAnyValue(x => x.GamePath)
-            .CombineLatest(this.WhenAnyValue(x => x.AddonRoot))
+        // The game path of the open library follows both the settings and the library's game, so
+        // switching the game picks up the path configured for that game.
+        this.WhenAnyValue(x => x.AddonRoot)
+            .Select(addonRoot => addonRoot is null
+                ? Observable.Empty<(AddonRoot Root, SourceGame Game)>()
+                : _appSettings.WhenAnyValue(x => x.GamePath, x => x.GamePaths)
+                    .CombineLatest(addonRoot.WhenAnyValue(x => x.Game), (_, game) => (Root: addonRoot, Game: game)))
+            .Switch()
+            .Subscribe(pair => pair.Root.GamePath = _appSettings.GetGamePath(pair.Game))
+            .DisposeWith(_disposables);
+
+        this.WhenAnyValue(x => x.AddonRoot)
+            .Select(addonRoot => addonRoot is null
+                ? Observable.Return(false)
+                : addonRoot.WhenAnyValue(x => x.Game).Select(game => game.IsHalfLife2Family))
+            .Switch()
+            .CombineLatest(_appSettings.WhenAnyValue(x => x.IgnoreHalfLife2FilesForAddonConflicts),
+                (isHalfLife2Family, ignoreHalfLife2) => (IsHalfLife2Family: isHalfLife2Family, IgnoreHalfLife2: ignoreHalfLife2))
             .Subscribe(args =>
             {
-                var (gamePath, addonRoot) = args;
-                if (addonRoot is not null)
+                _addonConflictCheckSettings = new()
                 {
-                    addonRoot.GamePath = gamePath;
-                }
-            })
-            .DisposeWith(_disposables);
-        _appSettings.WhenAnyValue(x => x.IgnoreHalfLife2FilesForVpkAddonConflicts)
-            .Subscribe(_ =>
-            {
-                bool ignoreHl2 = _appSettings.IgnoreHalfLife2FilesForVpkAddonConflicts;
-                _vpkAddonConflictCheckSettings = new()
-                {
-                    IgnoringFileSet = new VpkAddonConflictIgnoringFileSet([], [
-                        () => _appSettings.WaitCustomVpkAddonConflictIgnoringFiles(),
-                        () => ignoreHl2 ? CommonVpkAddonConflictIgnoringFiles.HalfLife2 : null
+                    // The Half-Life 2 asset list only describes Half-Life 2's own files, so it is
+                    // only meaningful for a Half-Life 2 family library.
+                    IgnoringFileSet = new AddonConflictIgnoringFileSet([], [
+                        () => _appSettings.WaitCustomAddonConflictIgnoringFiles(),
+                        () => args.IgnoreHalfLife2 && args.IsHalfLife2Family ? CommonAddonConflictIgnoringFiles.HalfLife2 : null
                     ])
                 };
             })
@@ -291,7 +304,21 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
             });
 
         this.WhenAnyValue(x => x.AddonRoot)
+            .Select(addonRoot => addonRoot is null
+                ? Observable.Return<SourceGame?>(null)
+                : addonRoot.WhenAnyValue(x => x.Game).Select(game => (SourceGame?)game))
+            .Switch()
+            .Subscribe(_ =>
+            {
+                RefreshGameMenuEntries();
+            });
+
+        this.WhenAnyValue(x => x.AddonRoot)
             .Subscribe(_ => LastPushDateTime = null);
+
+        _appSettings.WhenAnyValue(x => x.GameLibraryDirectories, x => x.CustomGames)
+            .Subscribe(_ => RefreshGameMenuEntries())
+            .DisposeWith(_disposables);
 
         this.WhenActivated((CompositeDisposable disposables) =>
         {
@@ -454,13 +481,47 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
 
     public ReactiveCommand<Unit, Unit> OpenSettingsWindowCommand { get; }
 
+    /// <summary>
+    /// Opens the window that manages the library's game: which game it is, where it is installed
+    /// and how it is launched.
+    /// </summary>
+    public ReactiveCommand<Unit, Unit> OpenGameManagementWindowCommand { get; }
+
+    /// <summary>
+    /// The games listed in the Game menu: every game that has a library directory, so the menu is
+    /// exactly the set of games the user configured.
+    /// </summary>
+    public IReadOnlyList<GameMenuEntryViewModel> GameMenuEntries => _gameMenuEntries;
+
+    /// <summary>Raised when the Game menu has to be rebuilt (games or current game changed).</summary>
+    public event Action<MainWindowViewModel>? GameMenuEntriesChanged = null;
+
+    /// <summary>
+    /// The game the next library is created for and the one the Game menu marks as current: the
+    /// open library's game, or the last one picked when no library is open.
+    /// </summary>
+    public SourceGame CurrentGame => _addonRoot?.Game ?? SourceGame.GetOrFallback(_appSettings.LastGameId);
+
+    private IReadOnlyList<GameMenuEntryViewModel> _gameMenuEntries = [];
+
+    private void RefreshGameMenuEntries()
+    {
+        var current = CurrentGame;
+        _gameMenuEntries = [.. SourceGame.All
+            .Where(game => _appSettings.GetLibraryDirectory(game).Length > 0)
+            .Select(game => new GameMenuEntryViewModel(game, game == current, game => _ = SelectGameAsync(game)))];
+        this.RaisePropertyChanged(nameof(GameMenuEntries));
+        this.RaisePropertyChanged(nameof(CurrentGame));
+        GameMenuEntriesChanged?.Invoke(this);
+    }
+
     public ReactiveCommand<Unit, Unit> OpenDownloadListWindowCommand { get; }
 
     public ReactiveCommand<Unit, Unit> OpenProblemListWindowCommand { get; }
 
     public ReactiveCommand<Unit, Unit> OpenTagManagerWindowCommand { get; }
 
-    public ReactiveCommand<Unit, Unit> OpenVpkConflictListWindowCommand { get; }
+    public ReactiveCommand<Unit, Unit> OpenAddonConflictListWindowCommand { get; }
 
     public ReactiveCommand<Unit, Unit> OpenReplacementOverviewWindowCommand { get; }
 
@@ -500,7 +561,11 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
 
     public Interaction<Exception, Unit> ShowExceptionInteraction { get; } = new();
 
-    public Interaction<Unit, string?> ChooseOpenDirectoryInteraction { get; } = new();
+    /// <summary>Picks the addon directory of the game the user already chose.</summary>
+    public Interaction<SourceGame, string?> ChooseOpenDirectoryInteraction { get; } = new();
+
+    /// <summary>Picks a directory; the input is the dialog title, so any window can ask.</summary>
+    public Interaction<string, string?> ChooseDirectoryInteraction { get; } = new();
 
     public Interaction<Unit, string?> ChooseAddonRootFileToImportInteraction { get; } = new();
 
@@ -524,7 +589,16 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
 
     public Interaction<Unit, Unit> ShowCurrentVersionLatestInteraction { get; } = new();
 
-    public Interaction<Unit, Unit> ShowDontOpenGameAddonsDirectoryInteraction { get; } = new();
+    public Interaction<SourceGame, Unit> ShowDontOpenGameAddonsDirectoryInteraction { get; } = new();
+
+    /// <summary>
+    /// Confirms opening a directory that already belongs to another game. The input is the
+    /// message naming that game.
+    /// </summary>
+    public Interaction<string, bool> ConfirmLibraryGameMismatchInteraction { get; } = new();
+
+    /// <summary>Reports a game whose bound library directory no longer exists.</summary>
+    public Interaction<string, Unit> ShowLibraryDirectoryMissingInteraction { get; } = new();
 
     public Interaction<string, bool> ShowAutoDetectWorkshopItemLinkDialogInteraction { get; } = new();
 
@@ -561,20 +635,36 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
             CheckUpdate(true);
         }
 
-        // Try to open the LastOpenDirectory.
-        var lastOpenDir = _appSettings.LastOpenDirectory;
-        if (lastOpenDir != null)
+        // Reopen the library of the game picked last. A build before per-game libraries only
+        // recorded one directory, so that value is migrated into the game it belongs to.
+        var legacyDirectory = _appSettings.LastOpenDirectory;
+        if (legacyDirectory != null)
         {
             _appSettings.LastOpenDirectory = null;
-            _appSettings.Save();
-            if (Directory.Exists(lastOpenDir))
+            if (Directory.Exists(legacyDirectory))
             {
-                await OpenDirectoryAsync(lastOpenDir);
+                var save = AddonRoot.LoadFileFromDirectory(legacyDirectory);
+                var legacyGame = SourceGame.GetOrFallback(save?.GameId);
+                _appSettings.SetLibraryDirectory(legacyGame, legacyDirectory);
+                _appSettings.LastGameId = legacyGame.Id;
             }
+            _appSettings.Save();
+        }
+
+        var lastGame = SourceGame.TryGet(_appSettings.LastGameId);
+        if (lastGame is not null && _appSettings.GetLibraryDirectory(lastGame) is { Length: > 0 } directory
+            && Directory.Exists(directory))
+        {
+            await OpenDirectoryAsync(directory, lastGame);
         }
     }
 
-    public async Task OpenDirectoryAsync(string dirPath)
+    /// <summary>
+    /// Opens a library directory. <paramref name="game"/> is the game the user picked first;
+    /// null means the caller has none (the startup reopen), so it is read from the save file or
+    /// asked for.
+    /// </summary>
+    public async Task OpenDirectoryAsync(string dirPath, SourceGame? game = null)
     {
         ArgumentNullException.ThrowIfNull(dirPath);
 
@@ -588,7 +678,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
         {
             await Dispatcher.UIThread.InvokeAsync(async () =>
             {
-                if (GamePathUtils.IsAddonsPath(dirPath))
+                if (GamePathUtils.TryGetManagedGame(dirPath) is not null)
                 {
                     return;
                 }
@@ -608,11 +698,41 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
                     }
                 }
 
+                // A library belongs to one game, recorded in its save file. When the user already
+                // picked one, a library that belongs to another game is opened as that game after
+                // confirmation, because the addons on disk are that game's addons.
+                var existingSave = AddonRoot.LoadFileFromDirectory(dirPath);
+                if (existingSave is not null)
+                {
+                    var savedGame = SourceGame.GetOrFallback(existingSave.GameId);
+                    if (game is null)
+                    {
+                        game = savedGame;
+                    }
+                    else if (game != savedGame)
+                    {
+                        if (!await ConfirmLibraryGameMismatchInteraction.Handle(
+                            Texts.ConfirmLibraryGameMismatchMessage.FormatNoThrow(savedGame.DisplayName)))
+                        {
+                            return;
+                        }
+                        game = savedGame;
+                    }
+                }
+                else if (game is null)
+                {
+                    // A brand-new library belongs to the game picked in the Game menu.
+                    game = CurrentGame;
+                }
+
                 var addonRoot = new AddonRoot();
+                addonRoot.Game = game;
                 addonRoot.DirectoryPath = dirPath;
                 AddonRoot = addonRoot;
 
-                _appSettings.LastOpenDirectory = dirPath;
+                // The game now owns this directory: selecting it in the Game menu reopens it.
+                _appSettings.LastGameId = game.Id;
+                _appSettings.SetLibraryDirectory(game, dirPath);
             }, DispatcherPriority.Default);
         }
         catch (AddonRootDeserializationException ex)
@@ -629,8 +749,33 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
     public void CloseDirectory()
     {
         AddonRoot = null;
+    }
 
-        _appSettings.LastOpenDirectory = null;
+    /// <summary>
+    /// Switches to a game from the Game menu: opens the library directory bound to that game.
+    /// A game without a bound directory is a no-op; the user binds one in the management window.
+    /// </summary>
+    public async Task SelectGameAsync(SourceGame game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+
+        string directory = _appSettings.GetLibraryDirectory(game);
+        if (directory.Length == 0)
+        {
+            return;
+        }
+        if (_addonRoot is { } addonRoot && addonRoot.Game == game
+            && string.Equals(addonRoot.DirectoryPath.TrimEnd(Path.DirectorySeparatorChar),
+                directory.TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+        if (!Directory.Exists(directory))
+        {
+            await ShowLibraryDirectoryMissingInteraction.Handle(directory);
+            return;
+        }
+        await OpenDirectoryAsync(directory, game);
     }
 
     public void Save()
@@ -681,6 +826,13 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
             await ShowInvalidGamePathInteraction.Handle(_addonRoot.GamePath);
             return;
         }
+        catch (AddonPublishException ex)
+        {
+            Log.Error(ex, "Exception occurred during the push of the AddonRoot.");
+            await ShowPushErrorInteraction.Handle(
+                new InvalidOperationException($"{Texts.PushLinkFailedMessage}\n{string.Join('\n', ex.Failures)}", ex));
+            return;
+        }
         catch (Exception ex)
         {
             Log.Error(ex, "Exception occurred during the push of the AddonRoot.");
@@ -697,22 +849,23 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
             return;
         }
 
+        var game = _addonRoot.Game;
         var gamePath = _addonRoot.GamePath;
-        if (gamePath.Length == 0 || !GamePathUtils.CheckValidity(gamePath))
+        if (gamePath.Length == 0 || !GamePathUtils.CheckValidity(game, gamePath))
         {
             await ShowInvalidGamePathInteraction.Handle(gamePath);
             return;
         }
 
         string? launchOptions;
-        var customLaunchOptions = _appSettings.CustomLaunchOptions;
+        var customLaunchOptions = _appSettings.GetCustomLaunchOptions(game);
         if (customLaunchOptions.Length > 0)
         {
             launchOptions = customLaunchOptions;
         }
         else
         {
-            launchOptions = SteamUtils.TryGetLaunchOptions(SteamUtils.Left4Dead2AppId);
+            launchOptions = SteamUtils.TryGetLaunchOptions(game.AppId);
             if (launchOptions is null)
             {
                 // The steam launch options couldn't be read; let the user decide instead of refusing.
@@ -725,7 +878,7 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
             }
         }
 
-        var errorMessage = Utils.RunGame(gamePath, launchOptions);
+        var errorMessage = Utils.RunGame(game, gamePath, launchOptions);
         if (errorMessage is not null)
         {
             await ShowRunGameFailedInteraction.Handle(errorMessage);

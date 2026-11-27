@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Reactive.Disposables;
 using Avalonia;
 using Avalonia.Controls;
@@ -11,13 +11,13 @@ using System.Reactive.Disposables.Fluent;
 
 namespace FireAxe.Views;
 
-public partial class VpkAddonConflictListWindow : ReactiveWindow<VpkAddonConflictListViewModel>
+public partial class AddonConflictListWindow : ReactiveWindow<AddonConflictListViewModel>
 {
-    public VpkAddonConflictListWindow()
+    public AddonConflictListWindow()
     {
         InitializeComponent();
 
-        Closed += VpkAddonConflictListWindow_Closed;
+        Closed += AddonConflictListWindow_Closed;
 
         this.WhenActivated((CompositeDisposable disposables) =>
         {
@@ -41,9 +41,9 @@ public partial class VpkAddonConflictListWindow : ReactiveWindow<VpkAddonConflic
         });
     }
 
-    private void VpkAddonConflictListWindow_Closed(object? sender, EventArgs e)
+    private void AddonConflictListWindow_Closed(object? sender, EventArgs e)
     {
-        if (DataContext is VpkAddonConflictListViewModel viewModel)
+        if (DataContext is AddonConflictListViewModel viewModel)
         {
             DataContext = null;
             viewModel.Dispose();

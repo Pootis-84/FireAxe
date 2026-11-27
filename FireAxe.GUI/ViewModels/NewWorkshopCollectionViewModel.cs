@@ -143,7 +143,7 @@ public sealed class NewWorkshopCollectionViewModel : ViewModelBase, IActivatable
             try
             {
                 var itemIdsTask = WorkshopCollectionUtils.GetWorkshopCollectionContentAsync(collectionId, _includeLinkedCollections, httpClient, _createCts.Token);
-                var collectionDetailsTask = PublishedFileUtils.GetPublishedFileDetailsAsync(collectionId, httpClient, _createCts.Token);
+                var collectionDetailsTask = PublishedFileUtils.GetPublishedFileDetailsAsync(collectionId, _addonRoot.Game.AppId, httpClient, _createCts.Token);
                 itemIds = await itemIdsTask;
                 var getCollectionDetailsResult = await collectionDetailsTask;
                 // The collection itself is reported as an image entry, so it's not downloadable,

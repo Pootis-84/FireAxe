@@ -89,9 +89,16 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 
     private void ConnectViewModel(MainWindowViewModel viewModel, CompositeDisposable disposables)
     {
+        BuildGameMenu(viewModel);
+
         viewModel.ChooseOpenDirectoryInteraction.RegisterHandler(async (context) =>
         {
-            context.SetOutput(await CommonMessageBoxes.ChooseDirectory(this, new ChooseDirectoryOptions { Title = Texts.OpenDirectory }));
+            string title = Texts.SelectAddonDirectoryForGame.FormatNoThrow(context.Input.DisplayName);
+            context.SetOutput(await CommonMessageBoxes.ChooseDirectory(this, new ChooseDirectoryOptions { Title = title }));
+        }).DisposeWith(disposables);
+        viewModel.ChooseDirectoryInteraction.RegisterHandler(async (context) =>
+        {
+            context.SetOutput(await CommonMessageBoxes.ChooseDirectory(this, new ChooseDirectoryOptions { Title = context.Input }));
         }).DisposeWith(disposables);
         viewModel.ChooseAddonRootFileToImportInteraction.RegisterHandler(async context =>
         {
@@ -249,8 +256,24 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 
         viewModel.ShowDontOpenGameAddonsDirectoryInteraction.RegisterHandler(async (context) =>
         {
-            await CommonMessageBoxes.ShowInfo(this, Texts.DontOpenGameAddonsDirectory, Texts.Error);
+            await CommonMessageBoxes.ShowInfo(this, Texts.DontOpenGameAddonsDirectory.FormatNoThrow(context.Input.DisplayName), Texts.Error);
             context.SetOutput(Unit.Default);
+        })
+        .DisposeWith(disposables);
+
+        viewModel.GameMenuEntriesChanged += BuildGameMenu;
+        Disposable.Create(() => viewModel.GameMenuEntriesChanged -= BuildGameMenu).DisposeWith(disposables);
+
+        viewModel.ShowLibraryDirectoryMissingInteraction.RegisterHandler(async (context) =>
+        {
+            await CommonMessageBoxes.ShowInfo(this, Texts.LibraryDirectoryMissingMessage.FormatNoThrow(context.Input), Texts.Warning);
+            context.SetOutput(Unit.Default);
+        })
+        .DisposeWith(disposables);
+
+        viewModel.ConfirmLibraryGameMismatchInteraction.RegisterHandler(async (context) =>
+        {
+            context.SetOutput(await CommonMessageBoxes.Confirm(this, context.Input, Texts.Warning));
         })
         .DisposeWith(disposables);
 
@@ -324,5 +347,46 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
             await CommonMessageBoxes.ShowInfo(this, Texts.AddonsWithMissingFilesNotFound);
             context.SetOutput(Unit.Default);
         }).DisposeWith(disposables);
+    }
+
+    /// <summary>
+    /// Rebuilds the Game menu from the view model. The menu lists exactly the games that have a
+    /// library directory, plus the entry that opens the management window; a MenuItem can't mix
+    /// generated and static children, so the items are built here.
+    /// </summary>
+    private void BuildGameMenu(MainWindowViewModel viewModel)
+    {
+        var menu = gameMenu;
+        menu.Items.Clear();
+
+        menu.Items.Add(new MenuItem
+        {
+            Header = Texts.Manage,
+            Command = viewModel.OpenGameManagementWindowCommand,
+        });
+        menu.Items.Add(new Separator());
+
+        foreach (var entry in viewModel.GameMenuEntries)
+        {
+            var item = new MenuItem
+            {
+                Header = entry.DisplayName,
+                Command = entry.SelectCommand,
+                Icon = entry.IsCurrent ? CurrentGameIcon() : null,
+            };
+            menu.Items.Add(item);
+        }
+    }
+
+    private static Avalonia.Controls.Shapes.Path CurrentGameIcon()
+    {
+        var icon = new Avalonia.Controls.Shapes.Path
+        {
+            Data = Avalonia.Media.Geometry.Parse("M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z"),
+            Width = 12,
+            Height = 12,
+            Stretch = Avalonia.Media.Stretch.Uniform,
+        };
+        return icon;
     }
 }

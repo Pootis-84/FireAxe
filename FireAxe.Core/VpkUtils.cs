@@ -1,12 +1,91 @@
 ﻿using Serilog;
 using SteamDatabase.ValvePak;
 using System;
+using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
+using System.IO;
+using System.Text.RegularExpressions;
 using ValveKeyValue;
 
 namespace FireAxe;
 
-internal static class VpkUtils
+public static class VpkUtils
 {
+    private const string DirectoryVpkSuffix = "_dir.vpk";
+
+    private static readonly Regex s_vpkChunkFileNameRegex = new(@"^(?<stem>.+)_(?<index>\d{3})\.vpk$", RegexOptions.IgnoreCase);
+
+    /// <summary>
+    /// Whether the file is a data chunk of a multi-part VPK: <c>X_NNN.vpk</c> next to
+    /// <c>X_dir.vpk</c>. The engine reads such a chunk only through its directory VPK, so it is
+    /// not an addon of its own and must not be imported or mounted separately.
+    /// </summary>
+    public static bool IsVpkDataChunk(string vpkFilePath)
+    {
+        ArgumentNullException.ThrowIfNull(vpkFilePath);
+
+        var match = s_vpkChunkFileNameRegex.Match(Path.GetFileName(vpkFilePath));
+        if (!match.Success)
+        {
+            return false;
+        }
+        string directoryVpkPath = Path.Join(
+            Path.GetDirectoryName(vpkFilePath) ?? "",
+            match.Groups["stem"].Value + DirectoryVpkSuffix);
+        return File.Exists(directoryVpkPath);
+    }
+
+    /// <summary>
+    /// Splits <c>X_dir.vpk</c> into <c>X</c> and returns false for any other file name.
+    /// </summary>
+    public static bool TryGetDirectoryVpkStem(string vpkFilePath, [NotNullWhen(true)] out string? stem)
+    {
+        ArgumentNullException.ThrowIfNull(vpkFilePath);
+
+        var fileName = Path.GetFileName(vpkFilePath);
+        if (!fileName.EndsWith(DirectoryVpkSuffix, StringComparison.OrdinalIgnoreCase))
+        {
+            stem = null;
+            return false;
+        }
+        stem = fileName[..^DirectoryVpkSuffix.Length];
+        return true;
+    }
+
+    /// <summary>
+    /// The data chunks of the multi-part VPK whose directory file is <paramref name="vpkFilePath"/>,
+    /// as <c>(path, index)</c> pairs where the index is the three-digit part number.
+    /// </summary>
+    public static IEnumerable<(string Path, string Index)> EnumerateVpkDataChunks(string vpkFilePath)
+    {
+        ArgumentNullException.ThrowIfNull(vpkFilePath);
+
+        if (!TryGetDirectoryVpkStem(vpkFilePath, out var stem))
+        {
+            yield break;
+        }
+        string directory = Path.GetDirectoryName(vpkFilePath) ?? "";
+        string[] siblingPaths;
+        try
+        {
+            siblingPaths = Directory.GetFiles(directory, stem + "_*.vpk");
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Exception occurred during enumerating the VPK chunks of {VpkPath}.", vpkFilePath);
+            yield break;
+        }
+        foreach (var siblingPath in siblingPaths)
+        {
+            var match = s_vpkChunkFileNameRegex.Match(Path.GetFileName(siblingPath));
+            if (!match.Success || !match.Groups["stem"].Value.Equals(stem, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+            yield return (siblingPath, match.Groups["index"].Value);
+        }
+    }
+
     public static VpkAddonInfo? GetAddonInfo(Package pak)
     {
         VpkAddonInfo? addonInfo = null;

@@ -6,9 +6,10 @@ using Serilog;
 
 namespace FireAxe;
 
-public static class CommonVpkAddonConflictIgnoringFiles
+public static class CommonAddonConflictIgnoringFiles
 {
-    public const string DirectoryName = "CommonVpkAddonConflictIgnoringFiles";
+    // The on-disk name is kept: it ships next to the app and older builds look for it.
+    public const string DirectoryName = "CommonAddonConflictIgnoringFiles";
 
     private static readonly Lazy<FrozenSet<string>> s_hl2 = new(() => LoadFile("HalfLife2.asset"));
 

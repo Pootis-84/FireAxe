@@ -1,4 +1,4 @@
-using Avalonia.Controls;
+﻿using Avalonia.Controls;
 using FireAxe.ViewModels;
 using FireAxe.Views;
 using System;
@@ -15,11 +15,12 @@ public class AppWindowManager : IAppWindowManager
     private MainWindow? _mainWindow = null;
     private MainWindowViewModel? _mainWindowViewModel = null;
     private WindowReference<AppSettingsWindow>? _settingsWindowRef = null;
+    private WindowReference<GameManagementWindow>? _gameManagementWindowRef = null;
     private WindowReference<DownloadItemListWindow>? _downloadItemListWindowRef = null;
     private WindowReference<AboutWindow>? _aboutWindowRef = null;
     private WindowReference<AddonTagManagerWindow>? _tagManagerWindowRef = null;
     private WindowReference<AddonProblemListWindow>? _problemListWindowRef = null;
-    private WindowReference<VpkAddonConflictListWindow>? _vpkConflictListWindowRef = null;
+    private WindowReference<AddonConflictListWindow>? _conflictListWindowRef = null;
     private WindowReference<ReplacementOverviewWindow>? _replacementOverviewWindowRef = null;
 
     public AppWindowManager(AppSettings settings, DownloadItemListViewModel downloadItemListViewModel, HttpClient httpClient)
@@ -66,6 +67,19 @@ public class AppWindowManager : IAppWindowManager
         });
     }
 
+    public void OpenGameManagementWindow()
+    {
+        var mainWindowViewModel = MainWindowViewModel;
+        if (mainWindowViewModel is null)
+        {
+            return;
+        }
+        OpenWindow(ref _gameManagementWindowRef, () => new GameManagementWindow
+        {
+            DataContext = new GameManagementViewModel(_settings, mainWindowViewModel)
+        });
+    }
+
     public void OpenDownloadListWindow()
     {
         OpenWindow(ref _downloadItemListWindowRef, () => new DownloadItemListWindow()
@@ -105,16 +119,16 @@ public class AppWindowManager : IAppWindowManager
         });
     }
 
-    public void OpenVpkConflictListWindow()
+    public void OpenAddonConflictListWindow()
     {
         var addonRoot = MainWindowViewModel?.AddonRoot;
         if (addonRoot is null)
         {
             return;
         }
-        OpenWindow(ref _vpkConflictListWindowRef, () => new VpkAddonConflictListWindow
+        OpenWindow(ref _conflictListWindowRef, () => new AddonConflictListWindow
         {
-            DataContext = new VpkAddonConflictListViewModel(addonRoot)
+            DataContext = new AddonConflictListViewModel(addonRoot)
         });
     }
 

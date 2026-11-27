@@ -22,11 +22,12 @@ internal static class AddonProblemExplanations
         manager.Register<InvalidPublishedFileIdProblem>((problem, arg) => Texts.InvalidPublishedFileIdProblemExplain.FormatNoThrow(problem.PublishedFileId));
         manager.Register<WorkshopVpkNotLoadedProblem>((problem, arg) => Texts.WorkshopVpkFileNotLoadProblemExplain);
         manager.Register<AddonGroupEnableStrategyProblem>((problem, arg) => Texts.AddonGroupEnableStrategyProblemExplain);
-        manager.Register<VpkAddonConflictProblem>((problem, arg) => Texts.VpkAddonConflictProblemExplain);
+        manager.Register<AddonConflictProblem>((problem, arg) => Texts.AddonConflictProblemExplain);
         manager.Register<AddonDependencyProblem>((problem, arg) => Texts.AddonDependenciesProblemExplain);
         manager.Register<AddonCircularRefProblem>((problem, arg) => Texts.AddonCircularRefProblemExplain);
         manager.Register<AddonDownloadFailedProblem>((problem, arg) => Texts.AddonDownloadFailedProblemExplain.FormatNoThrow(problem.Exception?.GetType().Name ?? "null", problem.FilePath, problem.Url));
         manager.Register<AddonInvalidRefSourceProblem>((problem, arg) => Texts.AddonInvalidRefSourceProblemExplain);
         manager.Register<InvalidVpkFileProblem>((problem, arg) => Texts.InvalidVpkFileProblemExplain);
+        manager.Register<UnsupportedAddonProblem>((problem, arg) => Texts.UnsupportedAddonProblemExplain.FormatNoThrow(problem.Game.DisplayName));
     }
 }

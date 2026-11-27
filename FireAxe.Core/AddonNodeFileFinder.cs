@@ -94,7 +94,9 @@ internal class AddonNodeFileFinder
                     group = node as AddonGroup;
                 }
             }
-            if (!nodeExists || (nodeExists && group != null))
+            if ((!nodeExists || (nodeExists && group != null))
+                // The tool's own directory (caches, backups) is never addon content.
+                && !string.Equals(dirName, AddonRoot.AddonRootDirectoryName, StringComparison.OrdinalIgnoreCase))
             {
                 var frame = new StackFrame(dirName, Directory.EnumerateFileSystemEntries(dirPath).GetEnumerator());
                 if (group != null)

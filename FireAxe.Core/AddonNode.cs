@@ -51,6 +51,15 @@ public class AddonNode : ObservableObject, IHierarchyNode<AddonNode>, IValidity
     private readonly ReadOnlyObservableCollection<Guid> _dependentAddonIdsReadOnly;
     private readonly HashSet<Guid> _dependentAddonIdSet = new();
 
+    private readonly ObservableCollection<string> _conflictIgnoringFiles = new();
+    private readonly ReadOnlyObservableCollection<string> _conflictIgnoringFilesReadOnly;
+    private readonly HashSet<string> _conflictIgnoringFileSet = new(StringComparer.OrdinalIgnoreCase);
+
+    internal readonly ObservableCollection<(string File, IEnumerable<Guid> AddonIds)> _conflictingFilesWithAddonIds = new();
+    private readonly ReadOnlyObservableCollection<(string File, IEnumerable<Guid> AddonIds)> _conflictingFilesWithAddonIdsReadOnly;
+    internal readonly ObservableCollection<(Guid AddonId, IEnumerable<string> Files)> _conflictingAddonIdsWithFiles = new();
+    private readonly ReadOnlyObservableCollection<(Guid AddonId, IEnumerable<string> Files)> _conflictingAddonIdsWithFilesReadOnly;
+
     private readonly WeakReference<byte[]?> _imageCache = new(null);
     private Task<byte[]?>? _getImageTask = null;
 
@@ -61,6 +70,9 @@ public class AddonNode : ObservableObject, IHierarchyNode<AddonNode>, IValidity
         _tagsReadOnly = new(_tags);
         _problemsReadOnly = _problems.AsReadOnlyObservableCollection();
         _dependentAddonIdsReadOnly = new(_dependentAddonIds);
+        _conflictIgnoringFilesReadOnly = new(_conflictIgnoringFiles);
+        _conflictingFilesWithAddonIdsReadOnly = new(_conflictingFilesWithAddonIds);
+        _conflictingAddonIdsWithFilesReadOnly = new(_conflictingAddonIdsWithFiles);
 
         PropertyChanged += OnPropertyChanged;
 
@@ -157,7 +169,9 @@ public class AddonNode : ObservableObject, IHierarchyNode<AddonNode>, IValidity
         {
             this.ThrowIfInvalid();
 
-            int result = 0;
+            // Summed in long: a chain of large priorities would overflow int and wrap, which
+            // silently reorders addons instead of merely saturating.
+            long result = 0;
             foreach (var selfOrAncestor in this.GetSelfAndAncestors())
             {
                 if (selfOrAncestor is AddonNode node)
@@ -165,7 +179,7 @@ public class AddonNode : ObservableObject, IHierarchyNode<AddonNode>, IValidity
                     result += node.Priority;
                 }
             }
-            return result;
+            return (int)Math.Clamp(result, int.MinValue, int.MaxValue);
         }
     }
 
@@ -190,6 +204,83 @@ public class AddonNode : ObservableObject, IHierarchyNode<AddonNode>, IValidity
     public virtual bool RequireFile => false;
 
     public virtual bool IsDirectory => false;
+
+    /// <summary>Files this addon's own content must not be reported for.</summary>
+    public ReadOnlyObservableCollection<string> ConflictIgnoringFiles => _conflictIgnoringFilesReadOnly;
+
+    public ReadOnlyObservableCollection<(string File, IEnumerable<Guid> AddonIds)> ConflictingFilesWithAddonIds => _conflictingFilesWithAddonIdsReadOnly;
+
+    public ReadOnlyObservableCollection<(Guid AddonId, IEnumerable<string> Files)> ConflictingAddonIdsWithFiles => _conflictingAddonIdsWithFilesReadOnly;
+
+    public bool AddConflictIgnoringFile(string? file)
+    {
+        this.ThrowIfInvalid();
+
+        if (string.IsNullOrEmpty(file))
+        {
+            return false;
+        }
+
+        if (!_conflictIgnoringFileSet.Add(file))
+        {
+            return false;
+        }
+        _conflictIgnoringFiles.Add(file);
+
+        for (int i = 0, len = _conflictingFilesWithAddonIds.Count; i < len; i++)
+        {
+            if (string.Equals(_conflictingFilesWithAddonIds[i].File, file, StringComparison.OrdinalIgnoreCase))
+            {
+                _conflictingFilesWithAddonIds.RemoveAt(i);
+                break;
+            }
+        }
+
+        Root.RequestSave = true;
+
+        return true;
+    }
+
+    public bool RemoveConflictIgnoringFile(string file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+
+        this.ThrowIfInvalid();
+
+        if (!_conflictIgnoringFileSet.Remove(file))
+        {
+            return false;
+        }
+        // The set ignores case, the collection does not, so the stored spelling has to be found.
+        for (int i = 0, len = _conflictIgnoringFiles.Count; i < len; i++)
+        {
+            if (string.Equals(_conflictIgnoringFiles[i], file, StringComparison.OrdinalIgnoreCase))
+            {
+                _conflictIgnoringFiles.RemoveAt(i);
+                break;
+            }
+        }
+
+        Root.RequestSave = true;
+
+        return true;
+    }
+
+    public void ClearConflictIgnoringFiles()
+    {
+        this.ThrowIfInvalid();
+
+        _conflictIgnoringFileSet.Clear();
+        _conflictIgnoringFiles.Clear();
+        Root.RequestSave = true;
+    }
+
+    public bool ContainsConflictIgnoringFile(string file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+
+        return _conflictIgnoringFileSet.Contains(file);
+    }
 
     public Task? CheckTask { get; private set => NotifyAndSetIfChanged(ref field, value); } = null;
 
@@ -289,7 +380,7 @@ public class AddonNode : ObservableObject, IHierarchyNode<AddonNode>, IValidity
 
             this.ThrowIfInvalid();
 
-            value = SanitizeName(value);
+            value = NormalizeName(SanitizeName(value));
             if (value == _name)
             {
                 return;
@@ -324,6 +415,13 @@ public class AddonNode : ObservableObject, IHierarchyNode<AddonNode>, IValidity
                         var extension = Path.GetExtension(linkedFilePath);
                         var newLinkedFilePath = Path.Join(parentFilePath, value + extension);
                         FileSystemUtils.Move(linkedFilePath, newLinkedFilePath);
+                    }
+
+                    // A multi-part VPK keeps its data chunks beside the directory file; they have
+                    // to follow it or the engine can't resolve the parts.
+                    foreach (var (chunkPath, chunkName) in EnumerateContentChunks(value))
+                    {
+                        FileSystemUtils.Move(chunkPath, Path.Join(parentFilePath, chunkName));
                     }
                 }
 
@@ -376,6 +474,27 @@ public class AddonNode : ObservableObject, IHierarchyNode<AddonNode>, IValidity
     }
 
     public virtual string FileExtension => "";
+
+    /// <summary>
+    /// Adjusts a name the user picked before it is applied. A multi-part VPK uses it to keep the
+    /// <c>_dir</c> suffix, which the engine needs to recognize its directory file.
+    /// </summary>
+    protected virtual string NormalizeName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        return name;
+    }
+
+    /// <summary>
+    /// The files that hold part of this node's content but whose names don't share the content
+    /// file's stem, so <see cref="EnumerateLinkedFiles"/> misses them: the data chunks of a
+    /// multi-part VPK. They follow the node when it is renamed, moved or deleted.
+    /// </summary>
+    protected virtual IEnumerable<(string Path, string Name)> EnumerateContentChunks(string name)
+    {
+        yield break;
+    }
 
     public long? FileSize
     {
@@ -908,6 +1027,12 @@ public class AddonNode : ObservableObject, IHierarchyNode<AddonNode>, IValidity
                     var newLinkedFilePath = Path.Join(targetContainerFilePath, linkedFileName);
                     FileSystemUtils.Move(linkedFilePath, newLinkedFilePath);
                 }
+
+                // The data chunks of a multi-part VPK stay beside its directory file.
+                foreach (var (chunkPath, chunkName) in EnumerateContentChunks(Name))
+                {
+                    FileSystemUtils.Move(chunkPath, Path.Join(targetContainerFilePath, chunkName));
+                }
             }
 
             if (targetGroup == null)
@@ -994,6 +1119,8 @@ public class AddonNode : ObservableObject, IHierarchyNode<AddonNode>, IValidity
         {
             pathToDelete = FullFilePath;
         }
+        // The data chunks of a multi-part VPK belong to the addon, not to the user's files.
+        var chunkPathsToDelete = EnumerateContentChunks(Name).Select(chunk => chunk.Path).ToArray();
 
         await DestroyAsync().ConfigureAwait(false);
         if (pathToDelete != null)
@@ -1003,6 +1130,13 @@ public class AddonNode : ObservableObject, IHierarchyNode<AddonNode>, IValidity
                 if (FileSystemUtils.Exists(pathToDelete))
                 {
                     FileSystemUtils.MoveToRecycleBin(pathToDelete);
+                }
+                foreach (var chunkPath in chunkPathsToDelete)
+                {
+                    if (FileSystemUtils.Exists(chunkPath))
+                    {
+                        FileSystemUtils.MoveToRecycleBin(chunkPath);
+                    }
                 }
             }
             catch (Exception ex)
@@ -1399,6 +1533,7 @@ public class AddonNode : ObservableObject, IHierarchyNode<AddonNode>, IValidity
         save.Tags = [.. Tags];
         save.DependentAddonIds = [.. DependentAddonIds];
         save.CustomImagePath = CustomImagePath;
+        save.ConflictIgnoringFiles = [.. ConflictIgnoringFiles];
     }
 
     protected virtual void OnLoadSave(AddonNodeSave save)
@@ -1436,6 +1571,12 @@ public class AddonNode : ObservableObject, IHierarchyNode<AddonNode>, IValidity
         if (save.CreationTime != default)
         {
             CreationTime = save.CreationTime;
+        }
+
+        ClearConflictIgnoringFiles();
+        foreach (var file in save.ConflictIgnoringFiles)
+        {
+            AddConflictIgnoringFile(file);
         }
 
         ClearTags();

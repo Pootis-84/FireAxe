@@ -36,7 +36,12 @@ public static class PublishedFileUtils
             && uri.Host.EndsWith(".steamusercontent.com", StringComparison.OrdinalIgnoreCase);
     }
 
-    public static async Task<GetPublishedFileDetailsResult> GetPublishedFileDetailsAsync(ulong publishedFileId, HttpClient httpClient, CancellationToken cancellationToken)
+    /// <summary>
+    /// Fetches the details of a workshop item. <paramref name="appId"/> is the Steam app id of the
+    /// game the item must belong to; an item published for another game is reported as invalid so
+    /// a library never ends up holding an addon its game can't load.
+    /// </summary>
+    public static async Task<GetPublishedFileDetailsResult> GetPublishedFileDetailsAsync(ulong publishedFileId, uint appId, HttpClient httpClient, CancellationToken cancellationToken)
     {
         PublishedFileDetails? content = null;
         PublishedFileDetails? collectionOrImageContent = null;
@@ -62,7 +67,7 @@ public static class PublishedFileUtils
                                 int resultType = (int)resultTypeToken;
                                 if (resultType == 1)
                                 {
-                                    if (element.TryGetValue("consumer_app_id", out var consumerAppIdToken) && consumerAppIdToken.Type == JTokenType.Integer && (int)consumerAppIdToken == 550)
+                                    if (element.TryGetValue("consumer_app_id", out var consumerAppIdToken) && consumerAppIdToken.Type == JTokenType.Integer && (int)consumerAppIdToken == appId)
                                     {
                                         var details = element.ToObject<PublishedFileDetails>()!;
                                         if (IsCollectionOrImage(details))

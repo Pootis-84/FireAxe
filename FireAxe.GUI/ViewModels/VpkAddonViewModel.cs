@@ -13,13 +13,8 @@ public abstract class VpkAddonViewModel : AddonNodeViewModel
 {
     private VpkAddonInfo? _info = null;
 
-    private readonly ObservableAsPropertyHelper<VpkAddonConflictingDetailsViewModel?> _conflictingDetailsViewModel;
-
     public VpkAddonViewModel(VpkAddon addon) : base(addon)
     {
-        _conflictingDetailsViewModel = this.WhenAnyValue(x => x.Addon)
-            .Select(addon => addon is null ? null : new VpkAddonConflictingDetailsViewModel(addon))
-            .ToProperty(this, nameof(ConflictingDetailsViewModel), deferSubscription: true);
     }
 
     public new VpkAddon? Addon => (VpkAddon?)base.Addon;
@@ -31,8 +26,6 @@ public abstract class VpkAddonViewModel : AddonNodeViewModel
         get => _info;
         private set => this.RaiseAndSetIfChanged(ref _info, value);
     }
-
-    public VpkAddonConflictingDetailsViewModel? ConflictingDetailsViewModel => _conflictingDetailsViewModel.Value;
 
     protected override void OnRefresh(CancellationToken cancellationToken)
     {

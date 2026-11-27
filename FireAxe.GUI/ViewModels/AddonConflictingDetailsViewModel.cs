@@ -13,17 +13,17 @@ using ReactiveUI;
 
 namespace FireAxe.ViewModels;
 
-public class VpkAddonConflictingDetailsViewModel : ViewModelBase, IActivatableViewModel, IValidity
+public class AddonConflictingDetailsViewModel : ViewModelBase, IActivatableViewModel, IValidity
 {
     private bool _isValid = true;
 
-    private ReadOnlyObservableCollection<ConflictingVpkAddonWithFilesViewModel> _conflictingAddonWithFilesViewModels = ReadOnlyObservableCollection<ConflictingVpkAddonWithFilesViewModel>.Empty;
-    private ReadOnlyObservableCollection<ConflictingVpkFileWithAddonsViewModel> _conflictingFileWithAddonsViewModels = ReadOnlyObservableCollection<ConflictingVpkFileWithAddonsViewModel>.Empty;
+    private ReadOnlyObservableCollection<ConflictingAddonWithFilesViewModel> _conflictingAddonWithFilesViewModels = ReadOnlyObservableCollection<ConflictingAddonWithFilesViewModel>.Empty;
+    private ReadOnlyObservableCollection<ConflictingFileWithAddonsViewModel> _conflictingFileWithAddonsViewModels = ReadOnlyObservableCollection<ConflictingFileWithAddonsViewModel>.Empty;
 
-    public VpkAddonConflictingDetailsViewModel(VpkAddon vpkAddon)
+    public AddonConflictingDetailsViewModel(AddonNode addon)
     {
-        ArgumentNullException.ThrowIfNull(vpkAddon);
-        Addon = vpkAddon;
+        ArgumentNullException.ThrowIfNull(addon);
+        Addon = addon;
 
         this.WhenActivated((CompositeDisposable disposables) =>
         {
@@ -39,24 +39,24 @@ public class VpkAddonConflictingDetailsViewModel : ViewModelBase, IActivatableVi
 
             addon.ConflictingAddonIdsWithFiles
                 .ToObservableChangeSet()
-                .Transform(item => new ConflictingVpkAddonWithFilesViewModel(addonRoot, item.AddonId, item.Files))
-                .Bind(out ReadOnlyObservableCollection<ConflictingVpkAddonWithFilesViewModel> conflictingAddonWithFilesViewModels)
+                .Transform(item => new ConflictingAddonWithFilesViewModel(addonRoot, item.AddonId, item.Files))
+                .Bind(out ReadOnlyObservableCollection<ConflictingAddonWithFilesViewModel> conflictingAddonWithFilesViewModels)
                 .Subscribe()
                 .DisposeWith(disposables);
             ConflictingAddonWithFilesViewModels = conflictingAddonWithFilesViewModels;
 
             addon.ConflictingFilesWithAddonIds
                 .ToObservableChangeSet()
-                .Transform(item => new ConflictingVpkFileWithAddonsViewModel(item.File, addonRoot, item.AddonIds))
-                .Bind(out ReadOnlyObservableCollection<ConflictingVpkFileWithAddonsViewModel> conflictingFileWithAddonsViewModels)
+                .Transform(item => new ConflictingFileWithAddonsViewModel(item.File, addonRoot, item.AddonIds))
+                .Bind(out ReadOnlyObservableCollection<ConflictingFileWithAddonsViewModel> conflictingFileWithAddonsViewModels)
                 .Subscribe()
                 .DisposeWith(disposables);
             ConflictingFileWithAddonsViewModels = conflictingFileWithAddonsViewModels;
 
             Disposable.Create(() =>
             {
-                ConflictingAddonWithFilesViewModels = ReadOnlyObservableCollection<ConflictingVpkAddonWithFilesViewModel>.Empty;
-                ConflictingFileWithAddonsViewModels = ReadOnlyObservableCollection<ConflictingVpkFileWithAddonsViewModel>.Empty;
+                ConflictingAddonWithFilesViewModels = ReadOnlyObservableCollection<ConflictingAddonWithFilesViewModel>.Empty;
+                ConflictingFileWithAddonsViewModels = ReadOnlyObservableCollection<ConflictingFileWithAddonsViewModel>.Empty;
             }).DisposeWith(disposables);
         });
 
@@ -96,15 +96,15 @@ public class VpkAddonConflictingDetailsViewModel : ViewModelBase, IActivatableVi
         private set => this.RaiseAndSetIfChanged(ref _isValid, value);
     }
 
-    public VpkAddon Addon { get; }
+    public AddonNode Addon { get; }
 
-    public ReadOnlyObservableCollection<ConflictingVpkAddonWithFilesViewModel> ConflictingAddonWithFilesViewModels
+    public ReadOnlyObservableCollection<ConflictingAddonWithFilesViewModel> ConflictingAddonWithFilesViewModels
     {
         get => _conflictingAddonWithFilesViewModels;
         private set => this.RaiseAndSetIfChanged(ref _conflictingAddonWithFilesViewModels, value); 
     }
 
-    public ReadOnlyObservableCollection<ConflictingVpkFileWithAddonsViewModel> ConflictingFileWithAddonsViewModels
+    public ReadOnlyObservableCollection<ConflictingFileWithAddonsViewModel> ConflictingFileWithAddonsViewModels
     {
         get => _conflictingFileWithAddonsViewModels;
         private set => this.RaiseAndSetIfChanged(ref _conflictingFileWithAddonsViewModels, value);

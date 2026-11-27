@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -145,7 +145,7 @@
     <value>所有</value>
   </data>
   <data name="AppDescription" xml:space="preserve">
-    <value>一个管理求生之路2模组的工具。</value>
+    <value>一个管理 Source 游戏模组的工具。</value>
   </data>
   <data name="ApplyTagsFromWorkshop" xml:space="preserve">
     <value>应用创意工坊标签</value>
@@ -277,7 +277,7 @@
     <value>递归禁用（包括所有子项目）</value>
   </data>
   <data name="DontOpenGameAddonsDirectory" xml:space="preserve">
-    <value>不要去打开目录“left4dead2/addons”。</value>
+    <value>不要去打开游戏加载模组的目录（{0}）。</value>
   </data>
   <data name="Download" xml:space="preserve">
     <value>下载</value>
@@ -573,6 +573,9 @@
   <data name="PushErrorMessage" xml:space="preserve">
     <value>推送失败。</value>
   </data>
+  <data name="PushLinkFailedMessage" xml:space="preserve">
+    <value>以下模组无法挂载，因此不会出现在游戏中：</value>
+  </data>
   <data name="PushSuccessMessage" xml:space="preserve">
     <value>推送成功。如果你的游戏正在运行，请进入游戏菜单内刷新。</value>
   </data>
@@ -768,8 +771,8 @@
   <data name="ConfirmRemoveAllConflictIgnoringFiles" xml:space="preserve">
     <value>你确定要移除全部的冲突忽略文件吗？</value>
   </data>
-  <data name="VpkAddonConflictProblemExplain" xml:space="preserve">
-    <value>发现VPK文件冲突。</value>
+  <data name="AddonConflictProblemExplain" xml:space="preserve">
+    <value>发现文件冲突：另一个已启用且优先级相同的模组也包含这些文件。</value>
   </data>
   <data name="MissingAddon" xml:space="preserve">
     <value>丢失的模组</value>
@@ -777,8 +780,8 @@
   <data name="CancelRefreshing" xml:space="preserve">
     <value>取消刷新</value>
   </data>
-  <data name="VpkConflictList" xml:space="preserve">
-    <value>VPK冲突列表</value>
+  <data name="AddonConflictList" xml:space="preserve">
+    <value>冲突列表</value>
   </data>
   <data name="RefreshingHint" xml:space="preserve">
     <value>刷新中...</value>
@@ -790,7 +793,7 @@
     <value>查找</value>
   </data>
   <data name="GamePathNotFoundMessage" xml:space="preserve">
-    <value>无法找到游戏路径。请手动设置。</value>
+    <value>无法找到 {0} 的安装目录。请手动设置。</value>
   </data>
   <data name="ConfirmFoundGamePathMessage" xml:space="preserve">
     <value>已找到游戏路径“{0}”。你确定要使用这个路径吗？</value>
@@ -1087,18 +1090,18 @@
     <value>设置文件位于：
 “{0}”</value>
   </data>
-  <data name="IgnoreHalfLife2FilesForVpkAddonConflicts" xml:space="preserve">
-    <value>VPK冲突忽略半条命2文件</value>
+  <data name="IgnoreHalfLife2FilesForAddonConflicts" xml:space="preserve">
+    <value>模组冲突忽略半条命2文件</value>
   </data>
-  <data name="CustomizeVpkAddonConflictIgnoringFilesNote" xml:space="preserve">
-    <value>你可以在此目录中自定义VPK冲突忽略文件：
+  <data name="CustomizeAddonConflictIgnoringFilesNote" xml:space="preserve">
+    <value>你可以在此目录中自定义模组冲突忽略文件：
 {0}</value>
   </data>
   <data name="LastPushedAt" xml:space="preserve">
     <value>最近推送于 {0}</value>
   </data>
   <data name="OpenDirectoryNote" xml:space="preserve">
-    <value>打开存放模组的目录。不要打开“left4dead2/addons”或“left4dead2/addons/workshop”！</value>
+    <value>打开存放你模组的目录。不要去打开游戏自己的模组目录！</value>
   </data>
   <data name="OpeningDirectory" xml:space="preserve">
     <value>打开目录中...</value>
@@ -1163,11 +1166,8 @@
   <data name="UserInterface" xml:space="preserve">
     <value>用户界面</value>
   </data>
-  <data name="GameInformation" xml:space="preserve">
-    <value>游戏信息</value>
-  </data>
-  <data name="VpkAddonConflict" xml:space="preserve">
-    <value>VPK模组冲突</value>
+  <data name="AddonConflict" xml:space="preserve">
+    <value>模组冲突</value>
   </data>
   <data name="WebProxy" xml:space="preserve">
     <value>Web代理</value>
@@ -1294,5 +1294,86 @@
   </data>
   <data name="ReplacementRoleDisabled" xml:space="preserve">
     <value>未启用</value>
+  </data>
+  <data name="SelectSourceGame" xml:space="preserve">
+    <value>选择游戏</value>
+  </data>
+  <data name="SelectSourceGameNote" xml:space="preserve">
+    <value>选择这个模组库所管理的游戏。</value>
+  </data>
+  <data name="GameManagement" xml:space="preserve">
+    <value>游戏管理</value>
+  </data>
+  <data name="Manage" xml:space="preserve">
+    <value>管理...</value>
+  </data>
+  <data name="ManageTip" xml:space="preserve">
+    <value>更改这个库对应的游戏、它的安装路径和启动参数。</value>
+  </data>
+  <data name="NoAddonRootOpen" xml:space="preserve">
+    <value>没有打开任何库。请先打开一个目录。</value>
+  </data>
+  <data name="SelectAddonDirectoryForGame" xml:space="preserve">
+    <value>选择 {0} 的模组目录</value>
+  </data>
+  <data name="ConfirmLibraryGameMismatchMessage" xml:space="preserve">
+    <value>这个目录已经属于游戏“{0}”。&#xA;&#xA;是否改为以该游戏打开？</value>
+  </data>
+  <data name="LibraryDirectoryMissingMessage" xml:space="preserve">
+    <value>该游戏的模组库目录已不存在：&#xA;{0}&#xA;&#xA;请在“游戏 -> 管理...”中重新绑定目录。</value>
+  </data>
+  <data name="AddCustomGame" xml:space="preserve">
+    <value>添加游戏...</value>
+  </data>
+  <data name="GameDescriptionNote" xml:space="preserve">
+    <value>游戏文件夹是安装目录中该游戏自己的目录（含 gameinfo.txt 的那个），可执行文件是启动它的程序。</value>
+  </data>
+  <data name="NewGame" xml:space="preserve">
+    <value>新游戏</value>
+  </data>
+  <data name="GameDisplayName" xml:space="preserve">
+    <value>名称</value>
+  </data>
+  <data name="GameDirectoryName" xml:space="preserve">
+    <value>游戏文件夹</value>
+  </data>
+  <data name="GameDirectoryNameWatermark" xml:space="preserve">
+    <value>hl2、tf、cstrike……</value>
+  </data>
+  <data name="GameExecutableName" xml:space="preserve">
+    <value>可执行文件</value>
+  </data>
+  <data name="GameAppId" xml:space="preserve">
+    <value>Steam 应用 ID</value>
+  </data>
+  <data name="GameAppIdWatermark" xml:space="preserve">
+    <value>可选，创意工坊模组需要</value>
+  </data>
+  <data name="LibraryDirectory" xml:space="preserve">
+    <value>模组库目录</value>
+  </data>
+  <data name="LibraryDirectoryWatermark" xml:space="preserve">
+    <value>存放该游戏模组的目录</value>
+  </data>
+  <data name="SelectGamePathForGame" xml:space="preserve">
+    <value>选择 {0} 的安装目录</value>
+  </data>
+  <data name="Game" xml:space="preserve">
+    <value>游戏</value>
+  </data>
+  <data name="SelectGame" xml:space="preserve">
+    <value>选择游戏...</value>
+  </data>
+  <data name="SelectGameTip" xml:space="preserve">
+    <value>更改这个模组库所管理的游戏。</value>
+  </data>
+  <data name="UnsupportedAddonProblemTypeName" xml:space="preserve">
+    <value>当前游戏无法加载这种形式的模组。</value>
+  </data>
+  <data name="UnsupportedAddonProblemExplain" xml:space="preserve">
+    <value>{0} 无法加载这种形式的模组，推送时它不会被启用。</value>
+  </data>
+  <data name="FolderAddon" xml:space="preserve">
+    <value>文件夹模组</value>
   </data>
 </root>

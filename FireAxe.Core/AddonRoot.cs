@@ -1,14 +1,14 @@
-using Newtonsoft.Json;
+﻿using Newtonsoft.Json;
 using Newtonsoft.Json.Converters;
 using Newtonsoft.Json.Linq;
 using Serilog;
 using System;
+using System.Collections.Frozen;
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.Diagnostics.CodeAnalysis;
 using System.IO.Enumeration;
 using System.Text.RegularExpressions;
-using ValveKeyValue;
 
 namespace FireAxe;
 
@@ -30,8 +30,6 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
         }
     };
 
-    private static readonly Regex s_pushedLinkVpkFileNameNoExtRegex = new(@"^fireaxe_link_[0-9A-Fa-f]+$");
-
     private static readonly Regex s_backupFileNameRegex = new(@"^backup_(\d+)-(\d+)-(\d+)_(\d+)-(\d+)\.addonroot$");
 
     private bool _disposed = false;
@@ -49,8 +47,8 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
     private int _problemCount = 0;
 
     private Task? _checkTask = null; 
-    private CancellationTokenSource? _checkVpkConflictsCts = null;
-    private Task<VpkAddonConflictResult>? _checkVpkConflictsTask = null;
+    private CancellationTokenSource? _checkConflictsCts = null;
+    private Task<AddonConflictResult>? _checkConflictsTask = null;
 
     private TaskScheduler? _taskScheduler = null;
 
@@ -140,10 +138,10 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
         private set => NotifyAndSetIfChanged(ref _checkTask, value);
     }
 
-    public Task<VpkAddonConflictResult>? CheckVpkAddonConflictsTask
+    public Task<AddonConflictResult>? CheckAddonConflictsTask
     {
-        get => _checkVpkConflictsTask;
-        private set => NotifyAndSetIfChanged(ref _checkVpkConflictsTask, value);
+        get => _checkConflictsTask;
+        private set => NotifyAndSetIfChanged(ref _checkConflictsTask, value);
     }
 
     public string DirectoryPath
@@ -185,6 +183,45 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
         }
     }
 
+    /// <summary>
+    /// The game this library belongs to. It decides how addons are read (metadata provider),
+    /// checked (ignored files, workshop app id) and published, so changing it resets everything
+    /// derived from the old game. Defaults to Left 4 Dead 2, which is what a library without a
+    /// recorded game is.
+    /// </summary>
+    public SourceGame Game
+    {
+        get => _game ?? SourceGame.Left4Dead2;
+        set
+        {
+            ArgumentNullException.ThrowIfNull(value);
+            this.ThrowIfInvalid();
+            if (_game == value)
+            {
+                return;
+            }
+            _game = value;
+
+            // A running conflict check uses the old game's ignore list and app id, and cached VPK
+            // metadata came from the old game's provider, so both have to be dropped.
+            CancelCheckConflicts();
+            foreach (var node in this.GetDescendants())
+            {
+                if (node.IsValid)
+                {
+                    node.ClearCaches();
+                }
+            }
+
+            RequestSave = true;
+            NotifyChanged();
+        }
+    }
+
+    public bool IsGameSet => _game is not null;
+
+    private SourceGame? _game = null;
+
     public ReadOnlyObservableCollection<string> CustomTags => _customTagsReadOnly;
 
     public bool IsAutoCheckEnabled => _blockAutoCheck == 0;
@@ -193,7 +230,7 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
 
     public bool IsAutoUpdateWorkshopItem => ParentSettings?.IsAutoUpdateWorkshopItem ?? false;
 
-    public VpkAddonConflictCheckSettings VpkAddonConflictCheckSettings => ParentSettings?.VpkAddonConflictCheckSettings ?? VpkAddonConflictCheckSettings.Default;
+    public AddonConflictCheckSettings AddonConflictCheckSettings => ParentSettings?.AddonConflictCheckSettings ?? AddonConflictCheckSettings.Default;
 
     IAddonNodeContainer? IAddonNodeContainer.Parent => null;
 
@@ -381,6 +418,7 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
         var tasks = new List<Task>();
 
         this.CheckDescendants();
+        CheckPublishSupport();
         foreach (var node in this.GetDescendants())
         {
             if (node.CheckTask is { } task)
@@ -389,7 +427,7 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
             }
         }
 
-        tasks.Add(CheckVpkAddonConflictsAsync());
+        tasks.Add(CheckAddonConflictsAsync());
 
         var checkTask = Task.WhenAll(tasks);
         CheckTask = checkTask;
@@ -407,28 +445,61 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
         }, TaskScheduler);
     }
 
-    public Task<VpkAddonConflictResult> CheckVpkAddonConflictsAsync()
+    /// <summary>
+    /// Flags every addon the current game's publisher can't mount, so the problem surfaces
+    /// before the user pushes instead of silently dropping the addon.
+    /// </summary>
+    private void CheckPublishSupport()
+    {
+        var publisher = Publisher;
+        var game = Game;
+        foreach (var node in this.GetDescendants())
+        {
+            // Groups, references and placeholder nodes are not mounted on their own.
+            if (node is AddonGroup or RefAddonNode || !node.RequireFile)
+            {
+                continue;
+            }
+            if (publisher.SupportsAddon(node))
+            {
+                node.InvalidateProblem<UnsupportedAddonProblem>();
+            }
+            else
+            {
+                node.SetProblem(new UnsupportedAddonProblem(node, game));
+            }
+        }
+    }
+
+    public Task<AddonConflictResult> CheckAddonConflictsAsync()
     {
         this.ThrowIfInvalid();
 
-        if (CheckVpkAddonConflictsTask is { } task)
+        if (CheckAddonConflictsTask is { } task)
         {
             return task;
         }
 
-        _checkVpkConflictsCts ??= new();
-        var cancellationToken = _checkVpkConflictsCts.Token;
+        _checkConflictsCts ??= new();
+        var cancellationToken = _checkConflictsCts.Token;
 
-        var rawTask = AddonConflictUtils.CheckVpkConflictsAsync(Nodes, VpkAddonConflictCheckSettings, cancellationToken);
+        var conflictSettings = AddonConflictCheckSettings;
+        if (conflictSettings.Game is null)
+        {
+            conflictSettings = new()
+            {
+                IgnoringFileSet = conflictSettings.IgnoringFileSet,
+                Game = Game
+            };
+        }
+
+        var rawTask = AddonConflictUtils.CheckConflictsAsync(Nodes, conflictSettings, cancellationToken);
 
         foreach (var addon in this.GetDescendants())
         {
-            if (addon is VpkAddon vpkAddon)
-            {
-                vpkAddon.InvalidateProblem<VpkAddonConflictProblem>();
-                vpkAddon._conflictingAddonIdsWithFiles.Clear();
-                vpkAddon._conflictingFilesWithAddonIds.Clear();
-            }
+            addon.InvalidateProblem<AddonConflictProblem>();
+            addon._conflictingAddonIdsWithFiles.Clear();
+            addon._conflictingFilesWithAddonIds.Clear();
         }
 
         var addonTaskCreator = this.GetValidTaskCreator();
@@ -440,50 +511,50 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
             {
                 if (conflictResult.HasConflict)
                 {
-                    foreach (var vpkAddon in conflictResult.ConflictingAddons)
+                    foreach (var conflictingAddon in conflictResult.ConflictingAddons)
                     {
-                        vpkAddon.SetProblem(new VpkAddonConflictProblem(vpkAddon));
+                        conflictingAddon.SetProblem(new AddonConflictProblem(conflictingAddon));
 
-                        vpkAddon._conflictingFilesWithAddonIds.Clear();
-                        foreach (var (file, addons) in conflictResult.GetConflictingFilesWithAddons(vpkAddon))
+                        conflictingAddon._conflictingFilesWithAddonIds.Clear();
+                        foreach (var (file, addons) in conflictResult.GetConflictingFilesWithAddons(conflictingAddon))
                         {
-                            vpkAddon._conflictingFilesWithAddonIds.Add((file, addons.Select(addon => addon.Id).ToArray()));
+                            conflictingAddon._conflictingFilesWithAddonIds.Add((file, addons.Select(addon => addon.Id).ToArray()));
                         }
 
-                        vpkAddon._conflictingAddonIdsWithFiles.Clear();
-                        foreach (var (addon, files) in conflictResult.GetConflictingAddonsWithFiles(vpkAddon))
+                        conflictingAddon._conflictingAddonIdsWithFiles.Clear();
+                        foreach (var (addon, files) in conflictResult.GetConflictingAddonsWithFiles(conflictingAddon))
                         {
-                            vpkAddon._conflictingAddonIdsWithFiles.Add((addon.Id, files));
+                            conflictingAddon._conflictingAddonIdsWithFiles.Add((addon.Id, files));
                         }
                     }
                 }
             }).ConfigureAwait(false);
             return conflictResult;
         }, cancellationToken);
-        CheckVpkAddonConflictsTask = checkTask;
+        CheckAddonConflictsTask = checkTask;
         checkTask.ContinueWith(_ =>
         {
-            if (CheckVpkAddonConflictsTask == checkTask)
+            if (CheckAddonConflictsTask == checkTask)
             {
-                CheckVpkAddonConflictsTask = null;
+                CheckAddonConflictsTask = null;
             }
 
             if (checkTask.Exception is { } ex)
             {
-                Log.Error(ex, "Exception occurred during checking VPK conflicts.");
+                Log.Error(ex, "Exception occurred during checking addon conflicts.");
             }
         }, TaskScheduler);
         return checkTask;
     }
 
-    public void CancelCheckVpkConflicts()
+    public void CancelCheckConflicts()
     {
-        CheckVpkAddonConflictsTask = null;
-        if (_checkVpkConflictsCts is not null)
+        CheckAddonConflictsTask = null;
+        if (_checkConflictsCts is not null)
         {
-            _checkVpkConflictsCts.Cancel();
-            _checkVpkConflictsCts.Dispose();
-            _checkVpkConflictsCts = null;
+            _checkConflictsCts.Cancel();
+            _checkConflictsCts.Dispose();
+            _checkConflictsCts = null;
         }
     }
 
@@ -559,6 +630,19 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
         protected override void OnCreate(WorkshopVpkAddon addon)
         {
             addon.PublishedFileId = PublishedFileId;
+        }
+    }
+
+    private class FolderAddonImportItem : ImportItem<FolderAddon>
+    {
+        public FolderAddonImportItem(string filePath, AddonGroup? group) : base(filePath, group)
+        {
+
+        }
+
+        protected override void OnCreate(FolderAddon addon)
+        {
+
         }
     }
 
@@ -719,10 +803,15 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
                         importItems.Add(new WorkshopVpkImportItem(filePath, fileFinder.GetOrCreateCurrentGroup(), metaInfo.PublishedFileId));
                     }
                 }
+                else if (LooksLikeAddonFolder(filePath))
+                {
+                    skipDir = true;
+                    importItems.Add(new FolderAddonImportItem(filePath, fileFinder.GetOrCreateCurrentGroup()));
+                }
             }
             else
             {
-                if (fileExtension == ".vpk")
+                if (fileExtension == ".vpk" && !VpkUtils.IsVpkDataChunk(filePath))
                 {
                     importItems.Add(new LocalVpkImportItem(filePath, fileFinder.GetOrCreateCurrentGroup()));
                 }
@@ -751,222 +840,25 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
         return new ImportResult(resultItems);
     }
 
+    /// <summary>
+    /// How the current game mounts addons. Chosen by the game, never by the library.
+    /// </summary>
+    public IAddonPublisher Publisher => Game.PublishMode switch
+    {
+        AddonPublishMode.AddonList => AddonListPublisher.Instance,
+        _ => CustomFolderPublisher.Instance,
+    };
+
     public void Push()
     {
         this.ThrowIfInvalid();
 
+        var game = Game;
         var gamePath = EnsureValidGamePath();
-        string addonsPath = GamePathUtils.GetAddonsPath(gamePath);
 
-        // Delete old link files.
-        var remainingFilePaths = new List<string>();
-        {
-            var filePathsToDelete = new List<string>();
-            foreach (string filePath in Directory.EnumerateFiles(addonsPath))
-            {
-                if ((File.GetAttributes(filePath) & FileAttributes.ReparsePoint) == 0)
-                {
-                    continue;
-                }
-
-                if (filePath.EndsWith(".vpk"))
-                {
-                    string fileNameNoExt = Path.GetFileNameWithoutExtension(filePath);
-
-                    if (TryParseLinkVpkFileNameNoExt(fileNameNoExt))
-                    {
-                        filePathsToDelete.Add(filePath);
-                    }
-                    else if (TryParseLegacyLocalVpkFileNameNoExt(fileNameNoExt, out _))
-                    {
-                        filePathsToDelete.Add(filePath);
-                    }
-                    else if (TryParseLegacyWorkshopVpkFileNameNoExt(fileNameNoExt, out _))
-                    {
-                        filePathsToDelete.Add(filePath);
-                    }
-                }
-            }
-            foreach (string filePath in filePathsToDelete)
-            {
-                try
-                {
-                    File.Delete(filePath);
-                }
-                catch (Exception ex)
-                {
-                    Log.Information(ex, "Exception occurred during deleting file {FilePath}.", filePath);
-                }
-                if (File.Exists(filePath))
-                {
-                    remainingFilePaths.Add(filePath);
-                }
-            }
-        }
-
-        // Read addonlist.txt.
-        string addonListPath = GamePathUtils.GetAddonListPath(gamePath);
-        KVObject? addonList = null;
-        var kv = KVSerializer.Create(KVSerializationFormat.KeyValues1Text);
-        if (File.Exists(addonListPath))
-        {
-            try
-            {
-                using (var stream = File.OpenRead(addonListPath))
-                {
-                    addonList = kv.Deserialize(stream);
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "Exception occurred during deserializing addonlist.txt.");
-            }
-        }
-
-        var addonEntries = new Dictionary<string, (string IsEnabled, int Priority)>();           
-        // Load the content of the addonlist and ignore old entries in addonlist.
-        if (addonList != null)
-        {
-            foreach (var obj in addonList)
-            {
-                string name = obj.Name;
-                if (name.EndsWith(".vpk"))
-                {
-                    string nameNoExt = name.Substring(0, name.Length - ".vpk".Length);
-
-                    if (TryParseLinkVpkFileNameNoExt(nameNoExt))
-                    {
-                        continue;
-                    }
-                    if (TryParseLegacyLocalVpkFileNameNoExt(nameNoExt, out _))
-                    {
-                        continue;
-                    }
-                    if (TryParseLegacyWorkshopVpkFileNameNoExt(nameNoExt, out _))
-                    {
-                        continue;
-                    }
-                }
-                addonEntries[name] = ((string)obj.Value, 0);
-            }
-        }
-
-        // Add remaining files to entries.
-        foreach (string filePath in remainingFilePaths)
-        {
-            string fileName = Path.GetFileName(filePath);
-            addonEntries[fileName] = ("0", 0);
-        }
-
-        // Add enabled addons to entries.
-        int nextLinkVpkFileId = 1;
-        foreach (var addon in Nodes.SelectMany(addon => addon.GetAllNodesEnabledInHierarchy()))
-        {
-            var actualAddon = addon;
-
-            if (addon is RefAddonNode refAddon)
-            {
-                var sourceAddon = refAddon.ActualSourceAddon;
-                if (sourceAddon is null)
-                {
-                    continue;
-                }
-                actualAddon = sourceAddon;
-            }
-
-            if (actualAddon is VpkAddon vpkAddon)
-            {
-                string? vpkPath = vpkAddon.VpkFilePath;
-
-                if (vpkPath == null || !File.Exists(vpkPath))
-                {
-                    continue;
-                }
-
-                var linkFilePath = BuildLinkVpkFilePath(addonsPath, ref nextLinkVpkFileId);
-                File.CreateSymbolicLink(linkFilePath, vpkPath);
-                var linkFileName = Path.GetFileName(linkFilePath);
-                addonEntries[linkFileName] = ("1", addon.PriorityInHierarchy);
-            }
-        }
-
-        // Finally update addonlist.txt.
-        addonList = new KVObject("AddonList", 
-            addonEntries.Select(pair => new 
-            {
-                Key = pair.Key, IsEnabled = pair.Value.IsEnabled, Priority = pair.Value.Priority
-            })
-            .OrderByDescending(obj => obj.Priority)
-            .Select(obj => new KVObject(obj.Key, obj.IsEnabled)));
-        using (var stream = File.Create(addonListPath))
-        {
-            kv.Serialize(stream, addonList);
-        }
+        Publisher.Publish(this, game, gamePath);
 
         Pushed?.Invoke();
-
-        // File name format-related functions
-        string BuildLinkVpkFilePath(string addonsPath, ref int nextId)
-        {
-            while (true)
-            {
-                var path = Path.Join(addonsPath, $"fireaxe_link_{nextId:x}.vpk");
-                checked { nextId++; }
-                if (!FileSystemUtils.Exists(path))
-                {
-                    return path;
-                }
-            }
-        }
-
-        bool TryParseLinkVpkFileNameNoExt(string nameNoExt)
-        {
-            return s_pushedLinkVpkFileNameNoExtRegex.IsMatch(nameNoExt);
-        }
-
-        // Legacy Formats
-        bool TryParseLegacyLocalVpkFileNameNoExt(string nameNoExt, out Guid guid)
-        {
-            const int GuidLength = 32;
-            const string Prefix = "local_";
-
-            guid = default;
-            if (nameNoExt.Length == (Prefix.Length + GuidLength) && nameNoExt.StartsWith(Prefix))
-            {
-                var guidStr = nameNoExt.AsSpan().Slice(Prefix.Length);
-                if (Guid.TryParse(guidStr, out guid))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        bool TryParseLegacyWorkshopVpkFileNameNoExt(string nameNoExt, out ulong publishedFileId)
-        {
-            const string Prefix = "workshop_";
-
-            publishedFileId = 0;
-            if (nameNoExt.Length > Prefix.Length && nameNoExt.StartsWith(Prefix))
-            {
-                var idStr = nameNoExt.AsSpan().Slice(Prefix.Length);
-                if (ulong.TryParse(idStr, out publishedFileId))
-                {
-                    return true;
-                }
-            }
-            return false;
-        }
-
-        //string BuildLocalVpkFileName(Guid guid)
-        //{
-        //    return $"local_{guid:N}.vpk";
-        //}
-
-        //string BuildWorkshopVpkFileName(ulong publishedFileId)
-        //{
-        //    return $"workshop_{publishedFileId}.vpk";
-        //}
     }
 
     public bool BackUpIfNeed(int maxRetainedFileCount, int backupIntervalMinutes, DateTime? overrideCurrentDateTime = null)
@@ -1236,6 +1128,7 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
         this.ThrowIfInvalid();
 
         var save = new AddonRootSave();
+        save.GameId = Game.Id;
         save.Nodes = Nodes.Select(node => node.CreateSave()).ToArray();
         save.CustomTags = [.. CustomTags];
         return save;
@@ -1246,6 +1139,13 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
         ArgumentNullException.ThrowIfNull(save);
 
         this.ThrowIfInvalid();
+
+        // The game must be known before any node is created, because node paths and the
+        // publisher both depend on it. A save without a game id predates multi-game support.
+        if (!IsGameSet)
+        {
+            Game = SourceGame.GetOrFallback(save.GameId);
+        }
 
         foreach (var nodeSave in save.Nodes)
         {
@@ -1263,7 +1163,7 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
         {
             BlockAutoCheck();
 
-            CancelCheckVpkConflicts();
+            CancelCheckConflicts();
 
             var tasks = new List<Task>();
 
@@ -1433,10 +1333,51 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
 
     private string EnsureValidGamePath()
     {
-        if (!GamePathUtils.CheckValidity(_gamePath))
+        if (!GamePathUtils.CheckValidity(Game, _gamePath))
         {
             throw new InvalidGamePathException();
         }
         return _gamePath;
+    }
+
+    /// <summary>
+    /// Content roots the engine resolves from a mount point. A directory holding one of them is
+    /// a mountable addon; a directory holding only other directories is a container of addons.
+    /// </summary>
+    private static readonly FrozenSet<string> s_addonContentRootNames = FrozenSet.ToFrozenSet([
+        "materials", "models", "sound", "scripts", "maps", "resource", "particles", "cfg", "scenes",
+    ], StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether an unmanaged directory holds an addon worth importing as a
+    /// <see cref="FolderAddon"/>. A folder that merely groups other addons is left to the
+    /// finder, which descends into it and creates a group instead.
+    /// </summary>
+    private static bool LooksLikeAddonFolder(string directoryPath)
+    {
+        try
+        {
+            bool hasEntry = false;
+            foreach (var entry in Directory.EnumerateFileSystemEntries(directoryPath))
+            {
+                hasEntry = true;
+                // A VPK is an addon of its own, not content of this folder.
+                if (Path.GetExtension(entry).Equals(".vpk", StringComparison.OrdinalIgnoreCase))
+                {
+                    return false;
+                }
+                if (s_addonContentRootNames.Contains(Path.GetFileName(entry)))
+                {
+                    return true;
+                }
+            }
+            // No content root: loose files are content, directories alone are a group.
+            return hasEntry && Directory.EnumerateFiles(directoryPath).Any();
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Exception occurred during inspecting the directory for a folder addon: {Path}", directoryPath);
+        }
+        return false;
     }
 }

@@ -12,26 +12,26 @@ using ReactiveUI;
 
 namespace FireAxe.ViewModels;
 
-public sealed class VpkAddonConflictListViewModel : ViewModelBase, IActivatableViewModel, IValidity, IDisposable
+public sealed class AddonConflictListViewModel : ViewModelBase, IActivatableViewModel, IValidity, IDisposable
 {
     private bool _disposed = false;
     private bool _valid = true;
     private bool _active = false;
     private bool _refreshing = false;
 
-    private ObservableValidRefCollection<VpkAddonConflictingDetailsViewModel> _vpkConflictingDetailsViewModels = new();
-    private ReadOnlyObservableCollection<VpkAddonConflictingDetailsViewModel> _vpkConflictingDetailsViewModelsReadOnly;
+    private ObservableValidRefCollection<AddonConflictingDetailsViewModel> _conflictingDetailsViewModels = new();
+    private ReadOnlyObservableCollection<AddonConflictingDetailsViewModel> _conflictingDetailsViewModelsReadOnly;
 
-    private IEnumerable<ConflictingVpkFileWithAddonsViewModel> _conflictingFileWithAddonsViewModels = [];
+    private IEnumerable<ConflictingFileWithAddonsViewModel> _conflictingFileWithAddonsViewModels = [];
 
     private readonly CancellationTokenSource _cts = new();
 
-    public VpkAddonConflictListViewModel(AddonRoot addonRoot)
+    public AddonConflictListViewModel(AddonRoot addonRoot)
     {
         ArgumentNullException.ThrowIfNull(addonRoot);
         AddonRoot = addonRoot;
 
-        _vpkConflictingDetailsViewModelsReadOnly = _vpkConflictingDetailsViewModels.AsReadOnlyObservableCollection();
+        _conflictingDetailsViewModelsReadOnly = _conflictingDetailsViewModels.AsReadOnlyObservableCollection();
 
         RefreshCommand = ReactiveCommand.CreateFromTask(RefreshAsync);
 
@@ -71,9 +71,9 @@ public sealed class VpkAddonConflictListViewModel : ViewModelBase, IActivatableV
         private set => this.RaiseAndSetIfChanged(ref _refreshing, value);
     }
 
-    public ReadOnlyObservableCollection<VpkAddonConflictingDetailsViewModel> VpkConflictingDetailsViewModels => _vpkConflictingDetailsViewModelsReadOnly;
+    public ReadOnlyObservableCollection<AddonConflictingDetailsViewModel> ConflictingDetailsViewModels => _conflictingDetailsViewModelsReadOnly;
 
-    public IEnumerable<ConflictingVpkFileWithAddonsViewModel> ConflictingFileWithAddonsViewModels
+    public IEnumerable<ConflictingFileWithAddonsViewModel> ConflictingFileWithAddonsViewModels
     {
         get => _conflictingFileWithAddonsViewModels;
         private set => this.RaiseAndSetIfChanged(ref _conflictingFileWithAddonsViewModels, value);
@@ -89,7 +89,7 @@ public sealed class VpkAddonConflictListViewModel : ViewModelBase, IActivatableV
         {
             IsValid = false;
 
-            _vpkConflictingDetailsViewModels.Dispose();
+            _conflictingDetailsViewModels.Dispose();
 
             _cts.Cancel();
             _cts.Dispose();
@@ -110,16 +110,16 @@ public sealed class VpkAddonConflictListViewModel : ViewModelBase, IActivatableV
         IsRefreshing = true;
         try
         {
-            _vpkConflictingDetailsViewModels.Clear();
+            _conflictingDetailsViewModels.Clear();
             ConflictingFileWithAddonsViewModels = [];
 
             var cancellationToken = _cts.Token;
             var addonRoot = AddonRoot;
 
-            VpkAddonConflictResult conflictResult;
+            AddonConflictResult conflictResult;
             try
             {
-                conflictResult = await addonRoot.CheckVpkAddonConflictsAsync().WaitAsync(cancellationToken);
+                conflictResult = await addonRoot.CheckAddonConflictsAsync().WaitAsync(cancellationToken);
             }
             catch (OperationCanceledException)
             {
@@ -139,10 +139,10 @@ public sealed class VpkAddonConflictListViewModel : ViewModelBase, IActivatableV
                 return;
             }
 
-            _vpkConflictingDetailsViewModels.Reset(
-                conflictResult.ConflictingAddons.Select(addon => new VpkAddonConflictingDetailsViewModel(addon)));
+            _conflictingDetailsViewModels.Reset(
+                conflictResult.ConflictingAddons.Select(addon => new AddonConflictingDetailsViewModel(addon)));
             ConflictingFileWithAddonsViewModels = conflictResult.ConflictingFiles
-                .Select(file => new ConflictingVpkFileWithAddonsViewModel(file, addonRoot, conflictResult.GetConflictingAddons(file).Select(addon => addon.Id)))
+                .Select(file => new ConflictingFileWithAddonsViewModel(file, addonRoot, conflictResult.GetConflictingAddons(file).Select(addon => addon.Id)))
                 .ToArray();
         }
         finally

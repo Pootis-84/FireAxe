@@ -63,7 +63,7 @@ public class WorkshopVpkFinderViewModel : ViewModelBase, IActivatableViewModel, 
         {
             try
             {
-                var result = await PublishedFileUtils.GetPublishedFileDetailsAsync(PublishedFileId, _finder._httpClient, _cancellationTokenSource.Token);
+                var result = await PublishedFileUtils.GetPublishedFileDetailsAsync(PublishedFileId, _finder._appId, _finder._httpClient, _cancellationTokenSource.Token);
                 if (result.Details?.Title is { } title)
                 {
                     Title = title;
@@ -91,6 +91,12 @@ public class WorkshopVpkFinderViewModel : ViewModelBase, IActivatableViewModel, 
     private readonly MainWindowViewModel _mainWindowViewModel;
     private readonly HttpClient _httpClient;
 
+    /// <summary>
+    /// App id of the game the current library belongs to, so workshop items published for a
+    /// different game are rejected instead of being added and failing to load.
+    /// </summary>
+    private readonly uint _appId;
+
     private readonly ObservableCollection<StagedItem> _stagedItems = new();
     private readonly ReadOnlyObservableCollection<StagedItem> _stagedItemsReadOnly;
 
@@ -103,6 +109,7 @@ public class WorkshopVpkFinderViewModel : ViewModelBase, IActivatableViewModel, 
 
         _mainWindowViewModel = mainWindowViewModel;
         _httpClient = httpClient;
+        _appId = mainWindowViewModel.AddonRoot?.Game.AppId ?? SourceGame.Left4Dead2.AppId;
 
         _stagedItemsReadOnly = new(_stagedItems);
 
@@ -111,9 +118,19 @@ public class WorkshopVpkFinderViewModel : ViewModelBase, IActivatableViewModel, 
             ThrowIfDisposed();
 
             string? workshopPath = null;
-            if (_mainWindowViewModel.AddonRoot?.GamePath is { } gamePath && gamePath.Length > 0)
+            var addonRoot = _mainWindowViewModel.AddonRoot;
+            if (addonRoot is { GamePath.Length: > 0 })
             {
-                workshopPath = Path.Join(GamePathUtils.GetAddonsPath(gamePath), "workshop");
+                // Left 4 Dead 2 keeps subscribed workshop items inside addons/workshop; the other
+                // games get them from Steam's own workshop content directory.
+                if (addonRoot.Game.PublishMode == AddonPublishMode.AddonList)
+                {
+                    workshopPath = Path.Join(GamePathUtils.GetAddonsPath(addonRoot.Game, addonRoot.GamePath), "workshop");
+                }
+                else
+                {
+                    workshopPath = GamePathUtils.GetWorkshopContentPath(addonRoot.Game, addonRoot.GamePath);
+                }
             }
             var dirPath = await ChooseDirectoryInteraction.Handle(workshopPath);
             if (dirPath is null)

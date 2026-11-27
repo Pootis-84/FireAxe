@@ -10,8 +10,6 @@ namespace FireAxe;
 
 public static class SteamUtils
 {
-    public const uint Left4Dead2AppId = 550;
-
     private const string LocalConfigFileName = "localconfig.vdf";
     private const string LaunchOptionsKey = "LaunchOptions";
 
@@ -172,11 +170,12 @@ public static class SteamUtils
     /// <summary>
     /// Builds the path of the game executable inside the given game directory.
     /// </summary>
-    public static string GetGameExecutablePath(string gamePath)
+    public static string GetGameExecutablePath(SourceGame game, string gamePath)
     {
+        ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(gamePath);
 
-        return Path.Join(gamePath, "left4dead2.exe");
+        return Path.Join(gamePath, game.ExecutableName);
     }
 
     /// <summary>

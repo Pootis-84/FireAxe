@@ -9,35 +9,53 @@ namespace FireAxe;
 
 public abstract class VpkAddon : AddonNode
 {
-    private readonly ObservableCollection<string> _conflictIgnoringFiles = new();
-    private readonly ReadOnlyObservableCollection<string> _conflictIgnoringFilesReadOnly;
-    private readonly HashSet<string> _conflictIgnoringFileSet = new HashSet<string>();
-
-    internal readonly ObservableCollection<(string File, IEnumerable<Guid> AddonIds)> _conflictingFilesWithAddonIds = new();
-    private readonly ReadOnlyObservableCollection<(string File, IEnumerable<Guid> AddonIds)> _conflictingFilesWithAddonIdsReadOnly;
-    internal readonly ObservableCollection<(Guid AddonId, IEnumerable<string> Files)> _conflictingAddonIdsWithFiles = new();
-    private readonly ReadOnlyObservableCollection<(Guid AddonId, IEnumerable<string> Files)> _conflictingAddonIdsWithFilesReadOnly;
-
     private readonly WeakReference<VpkAddonInfo?> _addonInfo = new(null);
 
     protected VpkAddon()
     {
-        _conflictIgnoringFilesReadOnly = new(_conflictIgnoringFiles);
-        _conflictingFilesWithAddonIdsReadOnly = new(_conflictingFilesWithAddonIds);
-        _conflictingAddonIdsWithFilesReadOnly = new(_conflictingAddonIdsWithFiles);
-
         PropertyChanged += OnPropertyChanged;
     }
-
-    public ReadOnlyObservableCollection<string> ConflictIgnoringFiles => _conflictIgnoringFilesReadOnly;
-
-    public ReadOnlyObservableCollection<(string File, IEnumerable<Guid> AddonIds)> ConflictingFilesWithAddonIds => _conflictingFilesWithAddonIdsReadOnly;
-
-    public ReadOnlyObservableCollection<(Guid AddonId, IEnumerable<string> Files)> ConflictingAddonIdsWithFiles => _conflictingAddonIdsWithFilesReadOnly;
 
     public abstract string? VpkFilePath
     {
         get;
+    }
+
+    /// <summary>
+    /// Keeps the <c>_dir</c> suffix of a multi-part VPK's name: the engine recognizes the
+    /// directory file by it, and the file name is the node name plus <c>.vpk</c>.
+    /// </summary>
+    protected override string NormalizeName(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        if (VpkFilePath is not { } vpkPath || !VpkUtils.TryGetDirectoryVpkStem(vpkPath, out _)
+            || name.EndsWith("_dir", StringComparison.OrdinalIgnoreCase))
+        {
+            return name;
+        }
+        return name + "_dir";
+    }
+
+    /// <summary>
+    /// The data chunks of a multi-part VPK. The engine resolves them from the directory file's
+    /// stem, so a chunk follows the directory file as <c>&lt;stem&gt;_NNN.vpk</c>.
+    /// </summary>
+    protected override IEnumerable<(string Path, string Name)> EnumerateContentChunks(string name)
+    {
+        ArgumentNullException.ThrowIfNull(name);
+
+        if (VpkFilePath is not { } vpkPath || !VpkUtils.TryGetDirectoryVpkStem(vpkPath, out _))
+        {
+            yield break;
+        }
+        string stem = name.EndsWith("_dir", StringComparison.OrdinalIgnoreCase)
+            ? name[..^"_dir".Length]
+            : name;
+        foreach (var (chunkPath, index) in VpkUtils.EnumerateVpkDataChunks(vpkPath))
+        {
+            yield return (chunkPath, $"{stem}_{index}.vpk");
+        }
     }
 
     public override Type SaveType => typeof(VpkAddonSave);
@@ -58,74 +76,12 @@ public abstract class VpkAddon : AddonNode
             {
                 using (pak)
                 {
-                    addonInfo = VpkUtils.GetAddonInfo(pak);
+                    addonInfo = Root.Game.MetadataProvider?.GetAddonInfo(pak);
                     _addonInfo.SetTarget(addonInfo);
                 }
             }
         }
         return addonInfo;
-    }
-
-    public bool AddConflictIgnoringFile(string? file)
-    {
-        this.ThrowIfInvalid();
-
-        if (string.IsNullOrEmpty(file))
-        {
-            return false;
-        }
-
-        if (!_conflictIgnoringFileSet.Add(file))
-        {
-            return false;
-        }
-        _conflictIgnoringFiles.Add(file);
-
-        for (int i = 0, len = _conflictingFilesWithAddonIds.Count; i < len; i++)
-        {
-            if (_conflictingFilesWithAddonIds[i].File == file)
-            {
-                _conflictingFilesWithAddonIds.RemoveAt(i);
-                break;
-            }
-        }
-
-        Root.RequestSave = true;
-
-        return true;
-    }
-
-    public bool RemoveConflictIgnoringFile(string file)
-    {
-        ArgumentNullException.ThrowIfNull(file);
-
-        this.ThrowIfInvalid();
-
-        if (!_conflictIgnoringFileSet.Remove(file))
-        {
-            return false;
-        }
-        _conflictIgnoringFiles.Remove(file);
-
-        Root.RequestSave = true;
-
-        return true;
-    }
-
-    public void ClearConflictIgnoringFiles()
-    {
-        this.ThrowIfInvalid();
-
-        _conflictIgnoringFileSet.Clear();
-        _conflictIgnoringFiles.Clear();
-        Root.RequestSave = true;
-    }
-
-    public bool ContainsConflictIgnoringFile(string file)
-    {
-        ArgumentNullException.ThrowIfNull(file);
-
-        return _conflictIgnoringFileSet.Contains(file);
     }
 
     public override Task<string?> TryGetSuggestedNameAsync(object? arg = null, CancellationToken cancellationToken = default)
@@ -248,7 +204,7 @@ public abstract class VpkAddon : AddonNode
                 using (pak)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
-                    return VpkUtils.GetAddonImage(pak);
+                    return Root.Game.MetadataProvider?.GetAddonImage(pak);
                 }
             }
             return null;
@@ -260,26 +216,6 @@ public abstract class VpkAddon : AddonNode
         base.OnClearCaches();
 
         _addonInfo.SetTarget(null);
-    }
-
-    protected override void OnCreateSave(AddonNodeSave save0)
-    {
-        base.OnCreateSave(save0);
-
-        var save = (VpkAddonSave)save0;
-        save.ConflictIgnoringFiles = [.. ConflictIgnoringFiles];
-    }
-
-    protected override void OnLoadSave(AddonNodeSave save0)
-    {
-        base.OnLoadSave(save0);
-
-        var save = (VpkAddonSave)save0;
-        ClearConflictIgnoringFiles();
-        foreach (var file in save.ConflictIgnoringFiles)
-        {
-            AddConflictIgnoringFile(file);
-        }
     }
 
     protected override Task OnDestroyAsync()

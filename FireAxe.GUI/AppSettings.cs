@@ -25,7 +25,7 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
 {
     public const string SettingsFileName = "Settings.json";
 
-    public const string CustomVpkAddonConflictIgnoringFilesDirectoryName = "CustomVpkAddonConflictIgnoringFiles";
+    public const string CustomAddonConflictIgnoringFilesDirectoryName = "CustomAddonConflictIgnoringFiles";
 
     private static readonly JsonSerializerSettings s_jsonSettings = new()
     {
@@ -49,7 +49,7 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
     private string? _lastOpenDirectory = null;
     private string? _language = null;
     private string _gamePath = "";
-    private bool _ignoreHalfLife2FilesForVpkAddonConflicts = true;
+    private bool _ignoreHalfLife2FilesForAddonConflicts = true;
     private bool _isAutoUpdateWorkshopItem = true;
     private string? _suppressedUpdateRequestVersion = null;
     private bool _isAutoCheckUpdateEnabled = true;
@@ -65,9 +65,9 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
     private int _downloadChunkCount = 4;
     private int _maxConcurrentDownloads = 3;
 
-    private FrozenSet<string>? _customVpkAddonConflictIgnoringFiles = null;
-    private readonly object _customVpkAddonConflictIgnoringFilesLock = new();
-    private bool _isLoadingCustomVpkAddonConflictIgnoringFiles = false;
+    private FrozenSet<string>? _customAddonConflictIgnoringFiles = null;
+    private readonly object _customAddonConflictIgnoringFilesLock = new();
+    private bool _isLoadingCustomAddonConflictIgnoringFiles = false;
 
     public AppSettings(App app)
     {
@@ -95,10 +95,11 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
             .Subscribe(_ => DownloadService?.Settings = this.GetDownloadServiceSettings())
             .DisposeWith(_disposables);
 
-        LoadCustomVpkAddonConflictIgnoringFilesCommand = ReactiveCommand.CreateFromTask(LoadCustomVpkAddonConflictIgnoringFilesAsync);
+        LoadCustomAddonConflictIgnoringFilesCommand = ReactiveCommand.CreateFromTask(LoadCustomAddonConflictIgnoringFilesAsync);
 
         LoadFile();
-        LoadCustomVpkAddonConflictIgnoringFilesCommand.Execute().Subscribe();
+        LoadCustomGames();
+        LoadCustomAddonConflictIgnoringFilesCommand.Execute().Subscribe();
     }
 
     public bool RequestSave { get; set; } = true;
@@ -121,26 +122,26 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
 
     public string SettingsFilePath => _settingsFilePath;
 
-    public string CustomVpkAddonConflictIgnoringFilesDirectoryPath => Path.Join(_app.DocumentDirectoryPath, CustomVpkAddonConflictIgnoringFilesDirectoryName);
+    public string CustomAddonConflictIgnoringFilesDirectoryPath => Path.Join(_app.DocumentDirectoryPath, CustomAddonConflictIgnoringFilesDirectoryName);
 
-    public IReadOnlySet<string>? CustomVpkAddonConflictIgnoringFiles
+    public IReadOnlySet<string>? CustomAddonConflictIgnoringFiles
     {
         get
         {
             IReadOnlySet<string>? result = null;
-            if (Monitor.TryEnter(_customVpkAddonConflictIgnoringFilesLock))
+            if (Monitor.TryEnter(_customAddonConflictIgnoringFilesLock))
             {
-                result = _customVpkAddonConflictIgnoringFiles;
-                Monitor.Exit(_customVpkAddonConflictIgnoringFilesLock);
+                result = _customAddonConflictIgnoringFiles;
+                Monitor.Exit(_customAddonConflictIgnoringFilesLock);
             }
             return result;
         }
     }
 
-    public bool IsLoadingCustomVpkAddonConflictIgnoringFiles
+    public bool IsLoadingCustomAddonConflictIgnoringFiles
     {
-        get => _isLoadingCustomVpkAddonConflictIgnoringFiles;
-        private set => NotifyAndSetIfChanged(ref _isLoadingCustomVpkAddonConflictIgnoringFiles, value);
+        get => _isLoadingCustomAddonConflictIgnoringFiles;
+        private set => NotifyAndSetIfChanged(ref _isLoadingCustomAddonConflictIgnoringFiles, value);
     }
 
     [JsonProperty]
@@ -182,6 +183,10 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
         }
     }
 
+    /// <summary>
+    /// The directory a library was opened from, before libraries were bound to games. Only read
+    /// to migrate that binding on startup; new builds write <see cref="GameLibraryDirectories"/>.
+    /// </summary>
     [JsonProperty]
     public string? LastOpenDirectory
     {
@@ -203,6 +208,173 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
             NotifyChanged();
             RequestSave = true;
         }
+    }
+
+    /// <summary>
+    /// The game the user picked last. It is the game a new library is created for, and the game
+    /// the Game menu marks as current when no library is open.
+    /// </summary>
+    [JsonProperty]
+    public string? LastGameId
+    {
+        get => field;
+        set
+        {
+            if (value == field)
+            {
+                return;
+            }
+            field = value;
+            NotifyChanged();
+            RequestSave = true;
+        }
+    } = null;
+
+    /// <summary>
+    /// The addon library directory of each game, keyed by game id. A game appears in the Game menu
+    /// exactly when it has one, and selecting it there opens that directory.
+    /// </summary>
+    [AllowNull]
+    [JsonProperty]
+    public Dictionary<string, string> GameLibraryDirectories
+    {
+        get => field;
+        set
+        {
+            field = value ?? [];
+            NotifyChanged();
+            RequestSave = true;
+        }
+    } = [];
+
+    /// <summary>
+    /// The games the user described himself, and his changes to the descriptive fields of
+    /// built-in games. Applied to <see cref="SourceGame"/> on load so a library of one of them
+    /// can be opened again on the next start.
+    /// </summary>
+    [AllowNull]
+    [JsonProperty]
+    public List<CustomGameSave> CustomGames
+    {
+        get => field;
+        set
+        {
+            field = value ?? [];
+            NotifyChanged();
+            RequestSave = true;
+        }
+    } = [];
+
+    public string GetLibraryDirectory(SourceGame game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+
+        return GameLibraryDirectories.TryGetValue(game.Id, out var path) ? path : "";
+    }
+
+    public void SetLibraryDirectory(SourceGame game, string? path)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        path ??= "";
+        if (path.Length > 0)
+        {
+            if (!FileSystemUtils.IsValidPath(path) || !Path.IsPathRooted(path))
+            {
+                throw new ArgumentException(Texts.InvalidFilePath);
+            }
+            path = FileSystemUtils.NormalizePath(path);
+        }
+        if (GetLibraryDirectory(game) == path)
+        {
+            return;
+        }
+        // The dictionary is replaced instead of mutated so observers see the change.
+        var directories = new Dictionary<string, string>(GameLibraryDirectories);
+        if (path.Length == 0)
+        {
+            directories.Remove(game.Id);
+        }
+        else
+        {
+            directories[game.Id] = path;
+        }
+        GameLibraryDirectories = directories;
+    }
+
+    public void RemoveLibraryDirectory(SourceGame game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+
+        SetLibraryDirectory(game, null);
+    }
+
+    /// <summary>Applies the saved game descriptions: a custom game is registered, a built-in one is changed.</summary>
+    private void LoadCustomGames()
+    {
+        foreach (var save in CustomGames)
+        {
+            try
+            {
+                if (SourceGame.TryGet(save.Id) is { } game)
+                {
+                    game.Update(save.DisplayName, save.AppId, save.GameDirectoryName, save.ExecutableName);
+                }
+                else
+                {
+                    SourceGame.RegisterCustom(save.Id, save.DisplayName, save.AppId, save.GameDirectoryName, save.ExecutableName);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Exception occurred during applying the saved description of the game {GameId}.", save.Id);
+            }
+        }
+    }
+
+    /// <summary>Registers a game the user described and persists its description.</summary>
+    public SourceGame AddCustomGame(CustomGameSave save)
+    {
+        ArgumentNullException.ThrowIfNull(save);
+
+        var game = SourceGame.RegisterCustom(save.Id, save.DisplayName, save.AppId, save.GameDirectoryName, save.ExecutableName);
+        var games = new List<CustomGameSave>(CustomGames) { save };
+        CustomGames = games;
+        NotifyChanged(nameof(GameLibraryDirectories));
+        return game;
+    }
+
+    /// <summary>Changes the descriptive fields of a registered game and persists them.</summary>
+    public void UpdateCustomGame(SourceGame game, CustomGameSave save)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        ArgumentNullException.ThrowIfNull(save);
+
+        game.Update(save.DisplayName, save.AppId, save.GameDirectoryName, save.ExecutableName);
+        // The list is replaced instead of mutated so observers see the change.
+        var games = new List<CustomGameSave>(CustomGames);
+        int index = games.FindIndex(existing => existing.Id == game.Id);
+        if (index < 0)
+        {
+            games.Add(save);
+        }
+        else
+        {
+            games[index] = save;
+        }
+        CustomGames = games;
+    }
+
+    public void RemoveCustomGame(SourceGame game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+
+        if (!game.IsCustom)
+        {
+            return;
+        }
+        RemoveLibraryDirectory(game);
+        SourceGame.UnregisterCustom(game.Id);
+        CustomGames = [.. System.Linq.Enumerable.Where(CustomGames, save => save.Id != game.Id)];
     }
 
     [JsonProperty]
@@ -336,17 +508,84 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
 
             _gamePath = value;
             NotifyChanged();
+            NotifyChanged(nameof(GamePaths));
             RequestSave = true;
         }
     }
 
+    /// <summary>
+    /// Install directory per game id, for every game except Left 4 Dead 2, whose path stays in
+    /// <see cref="GamePath"/> so libraries and settings files remain readable by older builds.
+    /// </summary>
+    [AllowNull]
     [JsonProperty]
-    public bool IgnoreHalfLife2FilesForVpkAddonConflicts
+    public Dictionary<string, string> GamePaths
     {
-        get => _ignoreHalfLife2FilesForVpkAddonConflicts;
+        get => field;
         set
         {
-            if (NotifyAndSetIfChanged(ref _ignoreHalfLife2FilesForVpkAddonConflicts, value))
+            field = value ?? [];
+            NotifyChanged();
+            RequestSave = true;
+        }
+    } = [];
+
+    public string GetGamePath(SourceGame game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+
+        if (game.Id == SourceGame.Left4Dead2Id)
+        {
+            return GamePath;
+        }
+        return GamePaths.TryGetValue(game.Id, out var path) ? path : "";
+    }
+
+    public void SetGamePath(SourceGame game, string? path)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        path ??= "";
+        if (path.Length > 0)
+        {
+            if (!FileSystemUtils.IsValidPath(path) || !Path.IsPathRooted(path))
+            {
+                throw new ArgumentException(Texts.InvalidFilePath);
+            }
+            path = FileSystemUtils.NormalizePath(path);
+        }
+
+        if (game.Id == SourceGame.Left4Dead2Id)
+        {
+            GamePath = path;
+            return;
+        }
+        if (GetGamePath(game) == path)
+        {
+            return;
+        }
+        // The dictionary is replaced instead of mutated: observers compare the value, and a
+        // mutated instance keeps its identity, so no change would be reported.
+        var gamePaths = new Dictionary<string, string>(GamePaths);
+        if (path.Length == 0)
+        {
+            gamePaths.Remove(game.Id);
+        }
+        else
+        {
+            gamePaths[game.Id] = path;
+        }
+        GamePaths = gamePaths;
+    }
+
+    // The stored name keeps "Vpk": renaming it would silently reset the setting of every
+    // existing settings file, which is deserialized by property name.
+    [JsonProperty("IgnoreHalfLife2FilesForVpkAddonConflicts")]
+    public bool IgnoreHalfLife2FilesForAddonConflicts
+    {
+        get => _ignoreHalfLife2FilesForAddonConflicts;
+        set
+        {
+            if (NotifyAndSetIfChanged(ref _ignoreHalfLife2FilesForAddonConflicts, value))
             {
                 RequestSave = true;
             }
@@ -465,7 +704,9 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
     }
 
     /// <summary>
-    /// Launch options to use when running the game. When empty, the options configured in Steam are used.
+    /// Launch options of Left 4 Dead 2. When empty, the options configured in Steam are used. It
+    /// stays a single value, and stays here, so older settings files keep loading; the other games
+    /// use <see cref="CustomLaunchOptionsByGame"/>.
     /// </summary>
     [AllowNull]
     [JsonProperty]
@@ -480,6 +721,61 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
                 RequestSave = true;
             }
         }
+    }
+
+    /// <summary>
+    /// Launch options per game id, for every game except Left 4 Dead 2, whose options stay in
+    /// <see cref="CustomLaunchOptions"/>.
+    /// </summary>
+    [AllowNull]
+    [JsonProperty]
+    public Dictionary<string, string> CustomLaunchOptionsByGame
+    {
+        get => field;
+        set
+        {
+            field = value ?? [];
+            NotifyChanged();
+            RequestSave = true;
+        }
+    } = [];
+
+    public string GetCustomLaunchOptions(SourceGame game)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+
+        if (game.Id == SourceGame.Left4Dead2Id)
+        {
+            return CustomLaunchOptions;
+        }
+        return CustomLaunchOptionsByGame.TryGetValue(game.Id, out var options) ? options : "";
+    }
+
+    public void SetCustomLaunchOptions(SourceGame game, string? options)
+    {
+        ArgumentNullException.ThrowIfNull(game);
+        options ??= "";
+
+        if (game.Id == SourceGame.Left4Dead2Id)
+        {
+            CustomLaunchOptions = options;
+            return;
+        }
+        if (GetCustomLaunchOptions(game) == options)
+        {
+            return;
+        }
+        // Replaced instead of mutated for the same reason as GamePaths.
+        var launchOptions = new Dictionary<string, string>(CustomLaunchOptionsByGame);
+        if (options.Length == 0)
+        {
+            launchOptions.Remove(game.Id);
+        }
+        else
+        {
+            launchOptions[game.Id] = options;
+        }
+        CustomLaunchOptionsByGame = launchOptions;
     }
 
     /// <summary>
@@ -718,37 +1014,37 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
         }
     } = "";
 
-    public ReactiveCommand<Unit, IReadOnlySet<string>?> LoadCustomVpkAddonConflictIgnoringFilesCommand { get; }
+    public ReactiveCommand<Unit, IReadOnlySet<string>?> LoadCustomAddonConflictIgnoringFilesCommand { get; }
 
-    public IReadOnlySet<string>? WaitCustomVpkAddonConflictIgnoringFiles()
+    public IReadOnlySet<string>? WaitCustomAddonConflictIgnoringFiles()
     {
-        lock (_customVpkAddonConflictIgnoringFilesLock)
+        lock (_customAddonConflictIgnoringFilesLock)
         {
-            return _customVpkAddonConflictIgnoringFiles;
+            return _customAddonConflictIgnoringFiles;
         }
     }
 
-    private async Task<IReadOnlySet<string>?> LoadCustomVpkAddonConflictIgnoringFilesAsync()
+    private async Task<IReadOnlySet<string>?> LoadCustomAddonConflictIgnoringFilesAsync()
     {
-        if (IsLoadingCustomVpkAddonConflictIgnoringFiles)
+        if (IsLoadingCustomAddonConflictIgnoringFiles)
         {
-            return await Task.Run(WaitCustomVpkAddonConflictIgnoringFiles);
+            return await Task.Run(WaitCustomAddonConflictIgnoringFiles);
         }
 
-        IsLoadingCustomVpkAddonConflictIgnoringFiles = true;
+        IsLoadingCustomAddonConflictIgnoringFiles = true;
         try
         {
-            var dirPath = CustomVpkAddonConflictIgnoringFilesDirectoryPath;
+            var dirPath = CustomAddonConflictIgnoringFilesDirectoryPath;
 
-            var oldValue = CustomVpkAddonConflictIgnoringFiles;
+            var oldValue = CustomAddonConflictIgnoringFiles;
             try
             {
                 await Task.Run(() =>
                 {
-                    lock (_customVpkAddonConflictIgnoringFilesLock)
+                    lock (_customAddonConflictIgnoringFilesLock)
                     {
-                        _customVpkAddonConflictIgnoringFiles = null;
-                        _customVpkAddonConflictIgnoringFiles = FrozenSet.ToFrozenSet(LoadCustomVpkAddonConflictIgnoringFiles(dirPath));
+                        _customAddonConflictIgnoringFiles = null;
+                        _customAddonConflictIgnoringFiles = FrozenSet.ToFrozenSet(LoadCustomAddonConflictIgnoringFiles(dirPath));
                     }
                 });
             }
@@ -756,20 +1052,20 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
             {
                 Log.Error(ex, "Exception occurred during loading custom VPK addon conflict ignoring files.");
             }
-            var newValue = CustomVpkAddonConflictIgnoringFiles;
+            var newValue = CustomAddonConflictIgnoringFiles;
             if (oldValue != newValue)
             {
-                NotifyChanged(nameof(CustomVpkAddonConflictIgnoringFiles));
+                NotifyChanged(nameof(CustomAddonConflictIgnoringFiles));
             }
             return newValue;
         }
         finally
         {
-            IsLoadingCustomVpkAddonConflictIgnoringFiles = false;
+            IsLoadingCustomAddonConflictIgnoringFiles = false;
         }
     }
 
-    private static IEnumerable<string> LoadCustomVpkAddonConflictIgnoringFiles(string dirPath)
+    private static IEnumerable<string> LoadCustomAddonConflictIgnoringFiles(string dirPath)
     {
         if (!Directory.Exists(dirPath))
         {

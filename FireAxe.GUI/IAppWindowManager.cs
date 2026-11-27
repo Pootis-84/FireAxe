@@ -1,4 +1,4 @@
-using FireAxe.ViewModels;
+﻿using FireAxe.ViewModels;
 using FireAxe.Views;
 using System;
 
@@ -14,6 +14,8 @@ public interface IAppWindowManager
 
     void OpenSettingsWindow();
 
+    void OpenGameManagementWindow();
+
     void OpenDownloadListWindow();
 
     void OpenAboutWindow();
@@ -22,7 +24,7 @@ public interface IAppWindowManager
 
     void OpenTagManagerWindow();
 
-    void OpenVpkConflictListWindow();
+    void OpenAddonConflictListWindow();
 
     void OpenReplacementOverviewWindow();
 

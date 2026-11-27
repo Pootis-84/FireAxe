@@ -135,12 +135,13 @@ internal static class Utils
     /// Runs the game from the given game directory with the given launch options.
     /// Returns null on success, or an error message describing why it failed.
     /// </summary>
-    public static string? RunGame(string gamePath, string launchOptions)
+    public static string? RunGame(SourceGame game, string gamePath, string launchOptions)
     {
+        ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(gamePath);
         ArgumentNullException.ThrowIfNull(launchOptions);
 
-        var executablePath = SteamUtils.GetGameExecutablePath(gamePath);
+        var executablePath = SteamUtils.GetGameExecutablePath(game, gamePath);
         if (!File.Exists(executablePath))
         {
             return string.Format(Texts.GameExecutableNotFoundMessage, executablePath);
@@ -153,6 +154,12 @@ internal static class Utils
                 WorkingDirectory = gamePath,
                 UseShellExecute = false,
             };
+            if (game.RequiresGameArgument)
+            {
+                // hl2.exe is shared by several games; without -game it runs Half-Life 2.
+                startInfo.ArgumentList.Add("-game");
+                startInfo.ArgumentList.Add(game.GameDirectoryName);
+            }
             foreach (var argument in SteamUtils.ParseArgumentString(launchOptions))
             {
                 startInfo.ArgumentList.Add(argument);

@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+﻿<UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -7,8 +7,8 @@
              xmlns:r="using:FireAxe.Resources"
              xmlns:conv="using:FireAxe.ValueConverters"
              mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="800"
-             x:Class="FireAxe.Views.VpkAddonConflictingDetailsView"
-             x:DataType="vm:VpkAddonConflictingDetailsViewModel">
+             x:Class="FireAxe.Views.AddonConflictingDetailsView"
+             x:DataType="vm:AddonConflictingDetailsViewModel">
   <UserControl.Styles>
     <Style Selector="TextBlock.EmptyHint">
       <Setter Property="Text" Value="{x:Static r:Texts.Empty}"/>
@@ -102,7 +102,7 @@
                       LastChildFill="False">
                       <Button
                         DockPanel.Dock="Right"
-                        Command="{Binding $parent[v:VpkAddonConflictingDetailsView].ViewModel.IgnoreConflictingFile}"
+                        Command="{Binding $parent[v:AddonConflictingDetailsView].ViewModel.IgnoreConflictingFile}"
                         CommandParameter="{Binding}"
                         Content="{x:Static r:Texts.Ignore}"
                         Margin="2.5"
@@ -169,7 +169,7 @@
                   LastChildFill="False">
                   <Button
                     DockPanel.Dock="Right"
-                    Command="{Binding $parent[v:VpkAddonConflictingDetailsView].ViewModel.RemoveConflictIgnoringFile}"
+                    Command="{Binding $parent[v:AddonConflictingDetailsView].ViewModel.RemoveConflictIgnoringFile}"
                     CommandParameter="{Binding}"
                     Content="{x:Static r:Texts.Remove}"
                     Margin="2.5"

@@ -1,4 +1,4 @@
-using System.Reactive.Disposables;
+﻿using System.Reactive.Disposables;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml;
@@ -10,9 +10,9 @@ using System.Reactive.Disposables.Fluent;
 
 namespace FireAxe.Views;
 
-public partial class VpkAddonConflictingDetailsView : ReactiveUserControl<VpkAddonConflictingDetailsViewModel>
+public partial class AddonConflictingDetailsView : ReactiveUserControl<AddonConflictingDetailsViewModel>
 {
-    public VpkAddonConflictingDetailsView()
+    public AddonConflictingDetailsView()
     {
         InitializeComponent();
 
@@ -24,7 +24,7 @@ public partial class VpkAddonConflictingDetailsView : ReactiveUserControl<VpkAdd
         this.RegisterViewModelConnection(ConnectViewModel);
     }
 
-    private void ConnectViewModel(VpkAddonConflictingDetailsViewModel viewModel, CompositeDisposable disposables)
+    private void ConnectViewModel(AddonConflictingDetailsViewModel viewModel, CompositeDisposable disposables)
     {
         viewModel.ConfirmIgnoreAllConflictingFilesInteraction.RegisterHandler(async context =>
         {

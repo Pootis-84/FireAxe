@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -127,55 +127,9 @@
         </StackPanel>
       </Border>
 
-      <!--game information-->
-      <TextBlock
-        Text="{x:Static r:Texts.GameInformation}"
-        Classes="Heading1"
-        Margin="0, 5, 0, 2.5"/>
-      <Border
-        Classes="Level1"
-        Margin="0, 2.5, 0, 5"
-        Padding="5">
-        <StackPanel Orientation="Vertical">
-          <!--game path-->
-          <TextBlock
-            Classes="PropertyName"
-            Text="{x:Static r:Texts.GamePath}"/>
-          <StackPanel
-            Orientation="Horizontal"
-            HorizontalAlignment="Left">
-            <TextBox
-              Text="{Binding Settings.GamePath}"
-              Width="350"
-              Margin="0, 5, 5, 5"/>
-            <Button
-              Command="{Binding SelectGamePathCommand}"
-              Content="{x:Static r:Texts.Select}"
-              Margin="5"/>
-            <Button
-              Command="{Binding FindGamePathCommand}"
-              Content="{x:Static r:Texts.Find}"
-              Margin="5"/>
-          </StackPanel>
-
-          <!--custom launch options-->
-          <TextBlock
-            Classes="PropertyName"
-            Text="{x:Static r:Texts.CustomLaunchOptions}"
-            Margin="0, 10, 0, 0"/>
-          <TextBox
-            Text="{Binding Settings.CustomLaunchOptions}"
-            Margin="0, 5, 0, 0"/>
-          <TextBlock
-            Text="{x:Static r:Texts.CustomLaunchOptionsNote}"
-            TextWrapping="Wrap"
-            Margin="0, 2.5, 0, 0"/>
-        </StackPanel>
-      </Border>
-
       <!--VPK addon conflict-->
       <TextBlock
-        Text="{x:Static r:Texts.VpkAddonConflict}"
+        Text="{x:Static r:Texts.AddonConflict}"
         Classes="Heading1"
         Margin="0, 5, 0, 2.5"/>
       <Border
@@ -187,10 +141,10 @@
           <DockPanel>
             <TextBlock
               DockPanel.Dock="Left"
-              Text="{x:Static r:Texts.IgnoreHalfLife2FilesForVpkAddonConflicts}"
+              Text="{x:Static r:Texts.IgnoreHalfLife2FilesForAddonConflicts}"
               Classes="PropertyName"/>
             <CheckBox
-              IsChecked="{Binding Settings.IgnoreHalfLife2FilesForVpkAddonConflicts}"
+              IsChecked="{Binding Settings.IgnoreHalfLife2FilesForAddonConflicts}"
               Classes="PropertyValue"/>
           </DockPanel>
 
@@ -200,7 +154,7 @@
             Margin="0, 5, 0, 5">
             <SelectableTextBlock
               DockPanel.Dock="Left"
-              Text="{Binding Settings.CustomVpkAddonConflictIgnoringFilesDirectoryPath, StringFormat={x:Static r:Texts.CustomizeVpkAddonConflictIgnoringFilesNote}}"
+              Text="{Binding Settings.CustomAddonConflictIgnoringFilesDirectoryPath, StringFormat={x:Static r:Texts.CustomizeAddonConflictIgnoringFilesNote}}"
               TextWrapping="Wrap"
               TextAlignment="Left"
               MaxWidth="400"
@@ -208,17 +162,17 @@
             <Control DockPanel.Dock="Left" Width="10"/>
             <Button
               DockPanel.Dock="Left"
-              Command="{Binding OpenCustomVpkAddonConflictIgnoringFilesDirectory}"
+              Command="{Binding OpenCustomAddonConflictIgnoringFilesDirectory}"
               Content="{x:Static r:Texts.Open}"/>
             <Control DockPanel.Dock="Left" Width="10"/>
             <Button
               DockPanel.Dock="Left"
-              Command="{Binding Settings.LoadCustomVpkAddonConflictIgnoringFilesCommand}"
+              Command="{Binding Settings.LoadCustomAddonConflictIgnoringFilesCommand}"
               Content="{x:Static r:Texts.Refresh}"/>
             <TextBlock
               DockPanel.Dock="Left"
               Text="{x:Static r:Texts.RefreshingHint}"
-              IsVisible="{Binding Settings.IsLoadingCustomVpkAddonConflictIgnoringFiles, FallbackValue=False}"
+              IsVisible="{Binding Settings.IsLoadingCustomAddonConflictIgnoringFiles, FallbackValue=False}"
               VerticalAlignment="Center"
               Margin="10, 0, 10, 0"/>
           </DockPanel>

@@ -12,12 +12,15 @@ public static class AddonProblemTypeExplanations
         new KeyValuePair<Type, string>(typeof(InvalidPublishedFileIdProblem), Texts.InvalidPublishedFileIdMessage),
         new KeyValuePair<Type, string>(typeof(WorkshopVpkNotLoadedProblem), Texts.WorkshopVpkFileNotLoadProblemExplain),
         new KeyValuePair<Type, string>(typeof(AddonGroupEnableStrategyProblem), Texts.AddonGroupEnableStrategyProblemExplain),
-        new KeyValuePair<Type, string>(typeof(VpkAddonConflictProblem), Texts.VpkAddonConflictProblemExplain),
+        new KeyValuePair<Type, string>(typeof(AddonConflictProblem), Texts.AddonConflictProblemExplain),
         new KeyValuePair<Type, string>(typeof(AddonDependencyProblem), Texts.AddonDependenciesProblemExplain),
         new KeyValuePair<Type, string>(typeof(AddonInvalidRefSourceProblem), Texts.AddonInvalidRefSourceProblemExplain),
         new KeyValuePair<Type, string>(typeof(AddonCircularRefProblem), Texts.AddonCircularRefProblemExplain),
         new KeyValuePair<Type, string>(typeof(AddonDownloadFailedProblem), Texts.DownloadFailed),
         new KeyValuePair<Type, string>(typeof(InvalidVpkFileProblem), Texts.InvalidVpkFileProblemExplain),
+        // The type column has no arguments, so it must not use the explanation, whose {0} would
+        // be shown literally.
+        new KeyValuePair<Type, string>(typeof(UnsupportedAddonProblem), Texts.UnsupportedAddonProblemTypeName),
     ]);
 
     public static string Get(Type type)

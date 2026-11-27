@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <root>
   <!-- 
     Microsoft ResX Schema 
@@ -145,7 +145,7 @@
     <value>All</value>
   </data>
   <data name="AppDescription" xml:space="preserve">
-    <value>A tool for managing Left 4 Dead 2 addons.</value>
+    <value>A tool for managing addons of Source games.</value>
   </data>
   <data name="ApplyTagsFromWorkshop" xml:space="preserve">
     <value>Apply Tags from Workshop</value>
@@ -277,7 +277,7 @@
     <value>Disable Recursively (including all subitems)</value>
   </data>
   <data name="DontOpenGameAddonsDirectory" xml:space="preserve">
-    <value>Do not open the directory "left4dead2/addons".</value>
+    <value>Do not open the directory the game loads addons from ({0}).</value>
   </data>
   <data name="Download" xml:space="preserve">
     <value>Download</value>
@@ -573,6 +573,9 @@
   <data name="PushErrorMessage" xml:space="preserve">
     <value>Push failed.</value>
   </data>
+  <data name="PushLinkFailedMessage" xml:space="preserve">
+    <value>These addons could not be mounted, so they will not appear in the game:</value>
+  </data>
   <data name="PushSuccessMessage" xml:space="preserve">
     <value>Push succeeded. If your game is running, go to the game menu to refresh addons.</value>
   </data>
@@ -768,8 +771,8 @@
   <data name="ConfirmRemoveAllConflictIgnoringFiles" xml:space="preserve">
     <value>Are you sure you want to remove all the conflict ignoring files?</value>
   </data>
-  <data name="VpkAddonConflictProblemExplain" xml:space="preserve">
-    <value>VPK file conflicts found.  </value>
+  <data name="AddonConflictProblemExplain" xml:space="preserve">
+    <value>Conflicting files found: another enabled addon of the same priority ships them.</value>
   </data>
   <data name="MissingAddon" xml:space="preserve">
     <value>Missing Addon</value>
@@ -777,8 +780,8 @@
   <data name="CancelRefreshing" xml:space="preserve">
     <value>Cancel Refreshing</value>
   </data>
-  <data name="VpkConflictList" xml:space="preserve">
-    <value>VPK Conflict List</value>
+  <data name="AddonConflictList" xml:space="preserve">
+    <value>Conflict List</value>
   </data>
   <data name="RefreshingHint" xml:space="preserve">
     <value>Refreshing...</value>
@@ -790,7 +793,7 @@
     <value>Find</value>
   </data>
   <data name="GamePathNotFoundMessage" xml:space="preserve">
-    <value>Failed to find the game path. Please set it manually. </value>
+    <value>Failed to find the install directory of {0}. Please set it manually.</value>
   </data>
   <data name="ConfirmFoundGamePathMessage" xml:space="preserve">
     <value>Game path "{0}" found. Are you sure you want to use this path?</value>
@@ -1087,18 +1090,18 @@
     <value>The settings file is located at: 
 "{0}"</value>
   </data>
-  <data name="IgnoreHalfLife2FilesForVpkAddonConflicts" xml:space="preserve">
-    <value>Ignore Half Life 2 Files for VPK addon conflicts</value>
+  <data name="IgnoreHalfLife2FilesForAddonConflicts" xml:space="preserve">
+    <value>Ignore Half Life 2 files for addon conflicts</value>
   </data>
-  <data name="CustomizeVpkAddonConflictIgnoringFilesNote" xml:space="preserve">
-    <value>You can customize VPK addon conflict ignoring files in this directory: 
+  <data name="CustomizeAddonConflictIgnoringFilesNote" xml:space="preserve">
+    <value>You can customize the addon conflict ignoring files in this directory: 
 {0}</value>
   </data>
   <data name="LastPushedAt" xml:space="preserve">
     <value>Last pushed at {0}</value>
   </data>
   <data name="OpenDirectoryNote" xml:space="preserve">
-    <value>Open the directory where addons are stored. Do not open "left4dead2/addons" or "left4dead2/addon/workshop"!</value>
+    <value>Open the directory where your addons are stored. Do not open the game's own addon directory!</value>
   </data>
   <data name="OpeningDirectory" xml:space="preserve">
     <value>Opening Directory...</value>
@@ -1163,11 +1166,8 @@
   <data name="UserInterface" xml:space="preserve">
     <value>User Interface</value>
   </data>
-  <data name="GameInformation" xml:space="preserve">
-    <value>Game Information</value>
-  </data>
-  <data name="VpkAddonConflict" xml:space="preserve">
-    <value>VPK Addon Conflict</value>
+  <data name="AddonConflict" xml:space="preserve">
+    <value>Addon Conflict</value>
   </data>
   <data name="WebProxy" xml:space="preserve">
     <value>Web Proxy</value>
@@ -1294,5 +1294,86 @@
   </data>
   <data name="ReplacementRoleDisabled" xml:space="preserve">
     <value>Disabled</value>
+  </data>
+  <data name="SelectSourceGame" xml:space="preserve">
+    <value>Select Game</value>
+  </data>
+  <data name="SelectSourceGameNote" xml:space="preserve">
+    <value>Choose the game this addon library manages.</value>
+  </data>
+  <data name="GameManagement" xml:space="preserve">
+    <value>Game Management</value>
+  </data>
+  <data name="Manage" xml:space="preserve">
+    <value>Manage...</value>
+  </data>
+  <data name="ManageTip" xml:space="preserve">
+    <value>Change the game of this library, its install directory and its launch options.</value>
+  </data>
+  <data name="NoAddonRootOpen" xml:space="preserve">
+    <value>No library is open. Open a directory first.</value>
+  </data>
+  <data name="SelectAddonDirectoryForGame" xml:space="preserve">
+    <value>Select the addon directory for {0}</value>
+  </data>
+  <data name="ConfirmLibraryGameMismatchMessage" xml:space="preserve">
+    <value>This directory already belongs to the game "{0}".&#xA;&#xA;Open it as that game instead?</value>
+  </data>
+  <data name="LibraryDirectoryMissingMessage" xml:space="preserve">
+    <value>The library directory of this game no longer exists:&#xA;{0}&#xA;&#xA;Bind a new directory in Game -> Manage....</value>
+  </data>
+  <data name="AddCustomGame" xml:space="preserve">
+    <value>Add Game...</value>
+  </data>
+  <data name="GameDescriptionNote" xml:space="preserve">
+    <value>The folder is the game's own directory inside the install (the one holding gameinfo.txt), and the executable is what starts it.</value>
+  </data>
+  <data name="NewGame" xml:space="preserve">
+    <value>New game</value>
+  </data>
+  <data name="GameDisplayName" xml:space="preserve">
+    <value>Name</value>
+  </data>
+  <data name="GameDirectoryName" xml:space="preserve">
+    <value>Game folder</value>
+  </data>
+  <data name="GameDirectoryNameWatermark" xml:space="preserve">
+    <value>hl2, tf, cstrike, ...</value>
+  </data>
+  <data name="GameExecutableName" xml:space="preserve">
+    <value>Executable</value>
+  </data>
+  <data name="GameAppId" xml:space="preserve">
+    <value>Steam app id</value>
+  </data>
+  <data name="GameAppIdWatermark" xml:space="preserve">
+    <value>optional, needed for Workshop items</value>
+  </data>
+  <data name="LibraryDirectory" xml:space="preserve">
+    <value>Addon library directory</value>
+  </data>
+  <data name="LibraryDirectoryWatermark" xml:space="preserve">
+    <value>the directory where this game's addons are stored</value>
+  </data>
+  <data name="SelectGamePathForGame" xml:space="preserve">
+    <value>Select the install directory of {0}</value>
+  </data>
+  <data name="Game" xml:space="preserve">
+    <value>Game</value>
+  </data>
+  <data name="SelectGame" xml:space="preserve">
+    <value>Select Game...</value>
+  </data>
+  <data name="SelectGameTip" xml:space="preserve">
+    <value>Change the game this addon library manages.</value>
+  </data>
+  <data name="UnsupportedAddonProblemTypeName" xml:space="preserve">
+    <value>The game can't load this kind of addon.</value>
+  </data>
+  <data name="UnsupportedAddonProblemExplain" xml:space="preserve">
+    <value>{0} can't load this kind of addon, so it won't be enabled when pushing.</value>
+  </data>
+  <data name="FolderAddon" xml:space="preserve">
+    <value>Folder Addon</value>
   </data>
 </root>

@@ -4,9 +4,9 @@ using System.Linq;
 
 namespace FireAxe.ViewModels;
 
-public class ConflictingVpkFileWithAddonsViewModel : ViewModelBase
+public class ConflictingFileWithAddonsViewModel : ViewModelBase
 {
-    public ConflictingVpkFileWithAddonsViewModel(string file, AddonRoot addonRoot, IEnumerable<Guid> addonIds)
+    public ConflictingFileWithAddonsViewModel(string file, AddonRoot addonRoot, IEnumerable<Guid> addonIds)
     {
         ArgumentNullException.ThrowIfNull(file);
         ArgumentNullException.ThrowIfNull(addonRoot);

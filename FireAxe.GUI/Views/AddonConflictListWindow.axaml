@@ -1,4 +1,4 @@
-<Window
+﻿<Window
   xmlns="https://github.com/avaloniaui"
   xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
   xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -8,9 +8,9 @@
   xmlns:r="using:FireAxe.Resources"
   xmlns:conv="using:FireAxe.ValueConverters"
   mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
-  x:Class="FireAxe.Views.VpkAddonConflictListWindow"
-  x:DataType="vm:VpkAddonConflictListViewModel"
-  Title="{x:Static r:Texts.VpkConflictList}"
+  x:Class="FireAxe.Views.AddonConflictListWindow"
+  x:DataType="vm:AddonConflictListViewModel"
+  Title="{x:Static r:Texts.AddonConflictList}"
   Width="700" Height="700"
   WindowStartupLocation="CenterScreen">
   <Window.Styles>
@@ -63,7 +63,7 @@
         <Panel
           IsVisible="{Binding #conflictingAddonsTab.IsSelected}">
           <ItemsControl
-            ItemsSource="{Binding VpkConflictingDetailsViewModels}">
+            ItemsSource="{Binding ConflictingDetailsViewModels}">
             <ItemsControl.ItemTemplate>
               <DataTemplate>
                 <Expander
@@ -71,7 +71,7 @@
                   <Expander.Header>
                     <v:AddonRefView DataContext="{Binding Addon, Converter={x:Static conv:AddonNodeConverters.ToSimpleViewModel}}"/>
                   </Expander.Header>
-                  <v:VpkAddonConflictingDetailsView/>
+                  <v:AddonConflictingDetailsView/>
                 </Expander>
               </DataTemplate>
             </ItemsControl.ItemTemplate>
@@ -83,7 +83,7 @@
           </ItemsControl>
           <TextBlock
             Classes="EmptyHint"
-            IsVisible="{Binding VpkConflictingDetailsViewModels.Count, Converter={x:Static conv:CollectionConverters.IsEmpty}}"/>
+            IsVisible="{Binding ConflictingDetailsViewModels.Count, Converter={x:Static conv:CollectionConverters.IsEmpty}}"/>
         </Panel>
         <!--conflicting files-->
         <Panel

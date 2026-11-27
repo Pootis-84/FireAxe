@@ -6,5 +6,5 @@ public interface IAddonRootParentSettings
 {
     bool IsAutoUpdateWorkshopItem { get; }
 
-    VpkAddonConflictCheckSettings VpkAddonConflictCheckSettings { get; }
+    AddonConflictCheckSettings AddonConflictCheckSettings { get; }
 }

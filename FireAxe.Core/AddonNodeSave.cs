@@ -27,4 +27,12 @@ public class AddonNodeSave
     public Guid[] DependentAddonIds { get; set => field = value ?? []; } = [];
 
     public string? CustomImagePath { get; set; } = null;
+
+    /// <summary>
+    /// Files this addon's own content is never reported for. Kept in the base save so every
+    /// content addon shape (VPK and folder) persists it; older files store it under
+    /// <see cref="VpkAddonSave"/> and still deserialize into this property.
+    /// </summary>
+    [AllowNull]
+    public string[] ConflictIgnoringFiles { get; set => field = value.EliminateNull(); } = [];
 }

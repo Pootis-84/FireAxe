@@ -10,12 +10,17 @@ namespace FireAxe.ViewModels;
 public class AddonNodeViewModel : AddonNodeSimpleViewModel
 {
     private readonly ObservableAsPropertyHelper<AddonNodeDependenciesViewModel?> _dependenciesViewModel;
+    private readonly ObservableAsPropertyHelper<AddonConflictingDetailsViewModel?> _conflictingDetailsViewModel;
 
     public AddonNodeViewModel(AddonNode addon) : base(addon)
     {
         _dependenciesViewModel = this.WhenAnyValue(x => x.Addon)
             .Select(addon => addon is null ? null : new AddonNodeDependenciesViewModel(addon))
             .ToProperty(this, nameof(DependenciesViewModel), deferSubscription: true);
+        // Every content addon takes part in the conflict check, whatever shape it has.
+        _conflictingDetailsViewModel = this.WhenAnyValue(x => x.Addon)
+            .Select(addon => addon is VpkAddon or FolderAddon ? new AddonConflictingDetailsViewModel(addon) : null)
+            .ToProperty(this, nameof(ConflictingDetailsViewModel), deferSubscription: true);
     }
 
     public string? AddonIdString
@@ -59,6 +64,9 @@ public class AddonNodeViewModel : AddonNodeSimpleViewModel
     }
 
     public AddonNodeDependenciesViewModel? DependenciesViewModel => _dependenciesViewModel.Value;
+
+    /// <summary>The conflicts of a content addon, or null for a node that ships no files.</summary>
+    public AddonConflictingDetailsViewModel? ConflictingDetailsViewModel => _conflictingDetailsViewModel.Value;
 
     public static AddonNodeViewModel Create(AddonNode addonNode)
     {

@@ -48,32 +48,9 @@ public class AppSettingsViewModel : ViewModelBase, IActivatableViewModel
         });
 
         ShowSettingsFileCommand = ReactiveCommand.Create(() => Utils.ShowInFileExplorer(_settings.SettingsFilePath));
-        SelectGamePathCommand = ReactiveCommand.CreateFromTask(async () =>
+        OpenCustomAddonConflictIgnoringFilesDirectory = ReactiveCommand.Create(() =>
         {
-            var path = await ChooseGamePathDirectoryInteraction.Handle(Unit.Default);
-            if (path != null)
-            {
-                _settings.GamePath = path;
-            }
-        });
-        FindGamePathCommand = ReactiveCommand.CreateFromTask(async () =>
-        {
-            var gamePath = GamePathUtils.TryFind();
-            if (gamePath is null)
-            {
-                await ReportGamePathNotFoundInteraction.Handle(Unit.Default);
-                return;
-            }
-            bool confirm = await ConfirmFoundGamePathInteraction.Handle(gamePath);
-            if (!confirm)
-            {
-                return;
-            }
-            Settings.GamePath = gamePath;
-        });
-        OpenCustomVpkAddonConflictIgnoringFilesDirectory = ReactiveCommand.Create(() =>
-        {
-            var dirPath = _settings.CustomVpkAddonConflictIgnoringFilesDirectoryPath;
+            var dirPath = _settings.CustomAddonConflictIgnoringFilesDirectoryPath;
             try
             {
                 Directory.CreateDirectory(dirPath);
@@ -88,14 +65,14 @@ public class AppSettingsViewModel : ViewModelBase, IActivatableViewModel
                 var readmeFilePath = Path.Join(dirPath, "readme.txt");
                 if (!FileSystemUtils.Exists(readmeFilePath))
                 {
-                    using var sourceStream = File.OpenRead(Path.Join(AppGlobal.ExportedAssetsDirectoryName, "CustomVpkAddonConflictIgnoringFiles_ReadMe.asset"));
+                    using var sourceStream = File.OpenRead(Path.Join(AppGlobal.ExportedAssetsDirectoryName, "CustomAddonConflictIgnoringFiles_ReadMe.asset"));
                     using var targetStream = File.Create(readmeFilePath);
                     sourceStream.CopyTo(targetStream);
                 }
             }
             catch (Exception ex)
             {
-                Log.Error(ex, "Exception occurred during creating CustomVpkAddonConflictIgnoringFiles readme file.");
+                Log.Error(ex, "Exception occurred during creating CustomAddonConflictIgnoringFiles readme file.");
             }
             Utils.ShowInFileExplorer(dirPath, openDir: true);
         });
@@ -172,19 +149,9 @@ public class AppSettingsViewModel : ViewModelBase, IActivatableViewModel
 
     public ReactiveCommand<Unit, Unit> ShowSettingsFileCommand { get; }
 
-    public ReactiveCommand<Unit, Unit> SelectGamePathCommand { get; }
-
-    public ReactiveCommand<Unit, Unit> FindGamePathCommand { get; }
-
-    public ReactiveCommand<Unit, Unit> OpenCustomVpkAddonConflictIgnoringFilesDirectory { get; }
+    public ReactiveCommand<Unit, Unit> OpenCustomAddonConflictIgnoringFilesDirectory { get; }
 
     public ReactiveCommand<Unit, Unit> OpenBackupDirectoryCommand { get; }
-
-    public Interaction<Unit, string?> ChooseGamePathDirectoryInteraction { get; } = new();
-
-    public Interaction<string, bool> ConfirmFoundGamePathInteraction { get; } = new();
-
-    public Interaction<Unit, Unit> ReportGamePathNotFoundInteraction { get; } = new();
 
     private bool AddonRootNotNull
     {

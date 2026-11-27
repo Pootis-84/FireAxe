@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+﻿<Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:v="using:FireAxe.Views"
         xmlns:vm="using:FireAxe.ViewModels"
@@ -25,11 +25,13 @@
         <MenuItem Header="{x:Static r:Texts.Settings}" Command="{Binding OpenSettingsWindowCommand}"/>
       </MenuItem>
 
+      <MenuItem Name="gameMenu" Header="{x:Static r:Texts.Game}"/>
+
       <MenuItem Header="{x:Static r:Texts.Tools}">
         <MenuItem Header="{x:Static r:Texts.ProblemList}" Command="{Binding OpenProblemListWindowCommand}"/>
         <MenuItem Header="{x:Static r:Texts.TagManager}" Command="{Binding OpenTagManagerWindowCommand}"/>
         <MenuItem Header="{x:Static r:Texts.DownloadList}" Command="{Binding OpenDownloadListWindowCommand}"/>
-        <MenuItem Header="{x:Static r:Texts.VpkConflictList}" Command="{Binding OpenVpkConflictListWindowCommand}"/>
+        <MenuItem Header="{x:Static r:Texts.AddonConflictList}" Command="{Binding OpenAddonConflictListWindowCommand}"/>
         <MenuItem Header="{x:Static r:Texts.ReplacementOverview}" Command="{Binding OpenReplacementOverviewWindowCommand}" ToolTip.Tip="{x:Static r:Texts.ReplacementOverviewTip}"/>
         <MenuItem Header="{x:Static r:Texts.WorkshopVpkFinder}" Command="{Binding OpenWorkshopVpkFinderWindowCommand}"/>
         <MenuItem Header="{x:Static r:Texts.FileCleaner}" Command="{Binding OpenFileCleanerWindowCommand}"/>
