@@ -1,3 +1,24 @@
+﻿# Unreleased
+- add: addons of every supported Source game can be managed, not only Left 4 Dead 2: a library now belongs to one game (chosen when the library is opened, stored in the .addonroot file) and knows where that game keeps its files
+- add: supported games: Half-Life 2 (and Deathmatch), Team Fortress 2, Portal, Portal 2, Counter-Strike: Source, Day of Defeat: Source
+- add: for every game except Left 4 Dead 2, pushing creates symbolic links directly in `<game>/custom`; the engine sorts that folder alphabetically and takes the first matching search path, so the link name carries an inverted zero-padded priority
+- add: folder addons (a directory of loose files) are imported, managed, conflict checked, exported and pushed: the engine mounts a subfolder of `custom` exactly like a VPK
+- fix: the conflict check only looked at VPK addons, so a folder addon overlapping a VPK or another folder addon was never reported; it now compares the files of every addon the current game can mount, and paths compare case-insensitively
+- fix: the custom launch options lost their only control when the game path moved to Game -> Manage...; they are back there, now per game, and the old global value stays Left 4 Dead 2's
+- fix: pushing to `custom` clamped the priority into 0..9999 before encoding it in the link name, so distinct priorities outside that range tied; the rank is now dense, which keeps the order exact and the name four digits wide
+- add: an addon the current game's publisher can't mount is reported as an unsupported addon problem instead of being silently skipped when pushing
+- change: the Game -> Manage... window puts the install directory and the library directory of the selected game first, above the descriptive game fields (name, game folder, executable, Steam app id)
+- change: opening a directory now asks for the game first and for the addon directory second; opening a directory that belongs to another game asks whether to open it as that game
+- add: the Game menu lists every game that has a library directory; picking one switches to that game's directory
+- add: new window Game -> Manage..., the first item of the Game menu: the game names on the left and the settings of the selected game on the right (name, game folder, executable, Steam app id, library directory, install directory, custom launch options); a game FireAxe doesn't know is added and edited right there, and the name, game folder, executable and app id of a built-in game can be changed too
+- change: opening a directory no longer asks for the game in a separate dialog; a new library belongs to the current game, and a directory that already belongs to another game asks whether to open it as that game
+- add: every game has its own install directory; Left 4 Dead 2 keeps using the old setting so existing settings files still load
+- fix: pushing reported success even when a link could not be created, leaving the addon unmounted; the failed addons are now listed
+- change: the Steam library list (steamapps/libraryfolders.vdf) is used to find game installations instead of guessing `<drive>/SteamLibrary`
+- change: the workshop item check compares the item's consumer app id against the library's game instead of a hardcoded Left 4 Dead 2 id
+- change: the VPK conflict ignore list is per game; the exported Half-Life 2 vanilla file list is only applied to Half-Life 2 family games
+- change: the replacement overview is only offered for Left 4 Dead 2
+- fix: multi-part VPKs keep their `_dir.vpk` suffix and chunk numbering when linked into `custom`, so the engine can still resolve the chunks
 # v0.7.6
 - add: new window: Replacement Overview (Tools -> Replacement Overview). It shows, for every weapon, melee weapon, throwable/healing item, common infected and special infected slot, which addons replace it, whether they are enabled, which one takes effect, and which slots are still vanilla
 - add: the Replacement Overview detects texture-only replacements (material files without a model) and texture-only melee weapon skins

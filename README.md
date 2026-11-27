@@ -1,17 +1,17 @@
-![FireAxe Logo](FireAxe.GUI/Assets/AppLogo.ico)
+﻿![FireAxe Logo](FireAxe.GUI/Assets/AppLogo.ico)
 # FireAxe
 **English** | **[简体中文](README.zh-Hans.md)**
 
-**Please note that this is just a version I use myself, forked from ktxiaok/FireAxe.**
+**Note: The code in this repository has been modified by AI to add support for other Source games.**
 
-[Downloads](https://github.com/ktxiaok/FireAxe/releases)
+**[Upstream](https://github.com/AkinaLTS/FireAxe_Alt) | [Original Repository](https://github.com/ktxiaok/FireAxe)**
 
-FireAxe (formerly L4D2AddonAssistant) is an open-source GUI tool for managing Left 4 Dead 2 addons. It has the following features:
+FireAxe is an open-source GUI tool for managing addons of Source games. It has the following features:
 - Organize addons hierarchically through the concept of groups
 - Support downloading workshop items and collections
 - Addon enablement state management
 - Addon tag management
-- VPK conflict check system
+- Conflict check system (VPK and folder addons)
 - Addon priority management
 - Addon dependency management
 - Addon problem check system
@@ -23,20 +23,23 @@ FireAxe (formerly L4D2AddonAssistant) is an open-source GUI tool for managing Le
 - Support reference addons to quickly switch between different play schemes
 - ...
 
-This project is currently in early development. More features will be added in the future.
-
 ![Main Window](Images/MainWindow.png)
 ![Main Window and Download List Window](Images/MainWindowAndDownloadListWindow.png)
 ![VPK Conflict List Window](Images/VpkConflictListWindow.png)
 # Getting Started
-- Before starting, you need to have a directory where addons are stored. (NOTE: This directory is NOT "left4dead2/addons" or "left4dead2/addons/workshop"!)
-- Open FireAxe and click the menu item "File -> Open Directory" to open the directory.
-- Click the menu item "File -> Settings" and set the game path.
-- If you have local VPK files, put them into the directory. Then click the menu item "File -> Import" to import them.
+- Before starting, you need to have a directory where addons are stored. (NOTE: This directory is NOT "left4dead2/addons", "left4dead2/addons/workshop" or "<game>/custom"!)
+- Open FireAxe and click the menu item "File -> Open Directory" to open the directory that stores the addons of the game picked in the Game menu. A library always belongs to exactly one game.
+- Click the menu item "Game -> Manage..." to set, for every game, the directory that stores its addons and its install directory. A game appears in the Game menu once it has an addon directory; picking it there switches to it. Games FireAxe doesn't know yet can be added there too (name, game folder, executable, Steam app id).
+- If you have local VPK files, put them into the directory. Then click the menu item "File -> Import" to import them. A folder of loose files is imported as a folder addon; for every game except Left 4 Dead 2 it is mounted as a symbolic link in `<game>/custom`, and for Left 4 Dead 2 it can only be managed and exported, because `addonlist.txt` understands VPKs only.
 - If you want workshop items, right click to open the context menu and click the menu item "New -> Workshop Addon". Then write the item id. FireAxe will download files you need automatically.
 - You can create some groups to organize addons.
 - Enable the addons you want and then click the menu item "Operations -> Push" to push the enablement state to the game.
 - You can click the check button to keep the status up to date.
+
+# Supported Games
+Left 4 Dead 2 is mounted through `left4dead2/addons` and `addonlist.txt`; every other game is mounted by creating symbolic links directly inside `<game>/custom`, which the engine scans on startup. Supported: Half-Life 2 (and Deathmatch), Team Fortress 2, Portal, Portal 2, Counter-Strike: Source, Day of Defeat: Source. A game that isn't listed can be added in "Game -> Manage..." (the folder inside the install that holds `gameinfo.txt`, the executable, and the Steam app id).
+
+A library's game is stored in the `.addonroot` file. Opening a directory that already belongs to another game asks whether to open it as that game instead; a new library belongs to the current game. Switching games is done in the Game menu, which lists every game that has an addon directory.
 
 # Questions and Answers
 ## Why can't I see my addons in the game?
