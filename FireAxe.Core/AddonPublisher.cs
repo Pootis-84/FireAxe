@@ -338,6 +338,10 @@ public sealed class CustomFolderPublisher : IAddonPublisher
                 {
                     LinkVpk(vpkPath, customPath, name, failures);
                 }
+                else if (actualAddon is WorkshopVpkAddon { ContentDirectoryPath: { } contentPath } && Directory.Exists(contentPath))
+                {
+                    LinkFile(contentPath, Path.Join(customPath, name), failures);
+                }
             }
             else if (actualAddon is FolderAddon folderAddon)
             {

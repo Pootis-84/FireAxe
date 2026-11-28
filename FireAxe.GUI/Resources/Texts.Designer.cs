@@ -3834,5 +3834,47 @@ namespace FireAxe.Resources {
                 return ResourceManager.GetString("PushLinkFailedMessage", resourceCulture);
             }
         }
+        
+        public static string SteamCmd {
+            get {
+                return ResourceManager.GetString("SteamCmd", resourceCulture);
+            }
+        }
+        
+        public static string SteamCmdExecutablePath {
+            get {
+                return ResourceManager.GetString("SteamCmdExecutablePath", resourceCulture);
+            }
+        }
+        
+        public static string SteamCmdExecutablePathWatermark {
+            get {
+                return ResourceManager.GetString("SteamCmdExecutablePathWatermark", resourceCulture);
+            }
+        }
+        
+        public static string SteamAccountUserName {
+            get {
+                return ResourceManager.GetString("SteamAccountUserName", resourceCulture);
+            }
+        }
+        
+        public static string SteamGuard {
+            get {
+                return ResourceManager.GetString("SteamGuard", resourceCulture);
+            }
+        }
+        
+        public static string SteamGuardCode {
+            get {
+                return ResourceManager.GetString("SteamGuardCode", resourceCulture);
+            }
+        }
+        
+        public static string SteamGuardCodeWatermark {
+            get {
+                return ResourceManager.GetString("SteamGuardCodeWatermark", resourceCulture);
+            }
+        }
     }
 }

@@ -8,6 +8,12 @@ public interface IDownloadItem : IDisposable
 
     string FilePath { get; }
 
+    /// <summary>
+    /// Whether the download can be paused and resumed. A process-driven download (SteamCMD) can't,
+    /// so its entry offers no pause control.
+    /// </summary>
+    bool CanPause { get; }
+
     long DownloadedBytes { get; }
 
     long TotalBytes { get; }

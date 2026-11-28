@@ -170,6 +170,22 @@ public static class AddonConflictUtils
                     {
                         if (vpkAddon.VpkFilePath is not { } vpkPath || !File.Exists(vpkPath))
                         {
+                            // A workshop item of another game is a folder of loose files inside
+                            // the addon directory; it overlaps like a folder addon.
+                            if (addon is WorkshopVpkAddon { ContentDirectoryPath: { } contentPath } && Directory.Exists(contentPath))
+                            {
+                                try
+                                {
+                                    foreach (var file in EnumerateFolderFiles(contentPath))
+                                    {
+                                        AddFile(file);
+                                    }
+                                }
+                                catch (Exception ex)
+                                {
+                                    Log.Error(ex, "Exception occurred during enumerating the workshop addon content: {FolderPath}", contentPath);
+                                }
+                            }
                             continue;
                         }
                         using var pak = new Package();

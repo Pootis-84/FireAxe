@@ -32,6 +32,13 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
         public bool IsAutoUpdateWorkshopItem => _mainWindowViewModel._appSettings.IsAutoUpdateWorkshopItem;
 
         public AddonConflictCheckSettings AddonConflictCheckSettings => _mainWindowViewModel._addonConflictCheckSettings;
+
+        public SteamCmdSettings SteamCmdSettings => _mainWindowViewModel._appSettings.GetSteamCmdSettings();
+
+        public Task<string?> RequestSteamGuardCodeAsync(SteamGuardCodeRequest request, CancellationToken cancellationToken)
+        {
+            return _mainWindowViewModel.RequestSteamGuardCodeAsync(request, cancellationToken);
+        }
     }
 
     private static readonly TimeSpan CheckClipboardInterval = TimeSpan.FromSeconds(0.5);
@@ -612,6 +619,12 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
 
     public Interaction<WorkshopVpkAddon.DeleteRedundantVpkFilesReport, bool> ConfirmDeleteRedundantVpkFilesInteraction { get; } = new();
 
+    /// <summary>
+    /// Asks the user for the code Steam Guard demands while SteamCMD logs in. Null cancels the
+    /// download.
+    /// </summary>
+    public Interaction<SteamGuardCodeRequest, string?> SteamGuardCodeInteraction { get; } = new();
+
     public Interaction<WorkshopVpkAddon.DeleteRedundantVpkFilesReport, Unit> ShowDeleteRedundantVpkFilesSuccessInteraction { get; } = new();
 
     public Interaction<string, Unit> ShowSaveAddonRootFileSuccessInteraction { get; } = new();
@@ -1096,12 +1109,35 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
         {
             if (addonNode is WorkshopVpkAddon workshopVpkAddon)
             {
-                if (workshopVpkAddon.VpkFilePath == null)
+                if (!workshopVpkAddon.HasContent)
                 {
                     workshopVpkAddon.Check();
                 }
             }
         }
+    }
+
+    /// <summary>
+    /// Shows the Steam Guard prompt of a SteamCMD download. The download runs on a background
+    /// thread, so the dialog is opened on the UI thread.
+    /// </summary>
+    internal Task<string?> RequestSteamGuardCodeAsync(SteamGuardCodeRequest request, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+
+        var completionSource = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Dispatcher.UIThread.Post(async () =>
+        {
+            try
+            {
+                completionSource.TrySetResult(await SteamGuardCodeInteraction.Handle(request));
+            }
+            catch (Exception ex)
+            {
+                completionSource.TrySetException(ex);
+            }
+        });
+        return completionSource.Task.WaitAsync(cancellationToken);
     }
 
     public void BackUpIfNeed()

@@ -324,6 +324,39 @@
         </StackPanel>
       </Border>
 
+      <!--steamcmd-->
+      <TextBlock
+        Text="{x:Static r:Texts.SteamCmd}"
+        Classes="Heading1"
+        Margin="0, 5, 0, 2.5"/>
+      <Border
+        Classes="Level1"
+        Margin="0, 2.5, 0, 5"
+        Padding="5">
+        <StackPanel Orientation="Vertical">
+          <!--executable path-->
+          <TextBlock
+            Text="{x:Static r:Texts.SteamCmdExecutablePath}"
+            Margin="0, 5, 0, 2.5"/>
+          <v:EditableTextBlock
+            Value="{Binding Settings.SteamCmdExecutablePath}"
+            Display="{Binding Settings.SteamCmdExecutablePath, Converter={x:Static conv:StringConverters.ShowEmpty}}"
+            Watermark="{x:Static r:Texts.SteamCmdExecutablePathWatermark}"
+            Margin="0, 2.5, 0, 5"
+            HorizontalAlignment="Left"/>
+
+          <!--account user name-->
+          <TextBlock
+            Text="{x:Static r:Texts.SteamAccountUserName}"
+            Margin="0, 5, 0, 2.5"/>
+          <v:EditableTextBlock
+            Value="{Binding Settings.SteamAccountUserName}"
+            Display="{Binding Settings.SteamAccountUserName, Converter={x:Static conv:StringConverters.ShowEmpty}}"
+            Margin="0, 2.5, 0, 5"
+            HorizontalAlignment="Left"/>
+        </StackPanel>
+      </Border>
+
       <!--file backup-->
       <TextBlock
         Text="{x:Static r:Texts.FileBackup}"

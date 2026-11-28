@@ -225,9 +225,9 @@ public class DownloadItemViewModel : ViewModelBase, IActivatableViewModel
 
     public bool IsProgressAvailable => IsRunning || IsPaused;
 
-    public bool IsPauseable => (IsPreparing && !IsPreparingAndPaused) || IsRunning;
+    public bool IsPauseable => _download.CanPause && ((IsPreparing && !IsPreparingAndPaused) || IsRunning);
 
-    public bool IsResumeable => IsPreparingAndPaused || IsPaused; 
+    public bool IsResumeable => _download.CanPause && (IsPreparingAndPaused || IsPaused);
 
     public void Refresh()
     {

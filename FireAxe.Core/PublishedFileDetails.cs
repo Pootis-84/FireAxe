@@ -36,6 +36,13 @@ public class PublishedFileDetails
     [JsonProperty("time_created")]
     public ulong TimeCreated { get; init; } = 0;
 
+    /// <summary>
+    /// Size of the item's content, used as the total of the download progress. Zero when Steam
+    /// does not report it.
+    /// </summary>
+    [JsonProperty("file_size")]
+    public ulong FileSize { get; init; } = 0;
+
     [JsonProperty("time_updated")]
     public ulong TimeUpdated { get; init; } = 0;
 

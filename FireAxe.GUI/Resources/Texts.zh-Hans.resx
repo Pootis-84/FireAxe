@@ -1048,7 +1048,7 @@
     <value>模组文件不存在。</value>
   </data>
   <data name="AddonDownloadFailedProblemExplain" xml:space="preserve">
-    <value>下载失败 ({0})。文件路径：{1}。URL：{2}。</value>
+    <value>下载失败 ({0})。文件路径：{1}。URL：{2}。{3}</value>
   </data>
   <data name="DownloadFailed" xml:space="preserve">
     <value>下载失败</value>
@@ -1375,5 +1375,26 @@
   </data>
   <data name="FolderAddon" xml:space="preserve">
     <value>文件夹模组</value>
+  </data>
+  <data name="SteamCmd" xml:space="preserve">
+    <value>SteamCMD</value>
+  </data>
+  <data name="SteamCmdExecutablePath" xml:space="preserve">
+    <value>可执行文件路径</value>
+  </data>
+  <data name="SteamCmdExecutablePathWatermark" xml:space="preserve">
+    <value>留空则自动探测</value>
+  </data>
+  <data name="SteamAccountUserName" xml:space="preserve">
+    <value>Steam 账户名</value>
+  </data>
+  <data name="SteamGuard" xml:space="preserve">
+    <value>Steam Guard</value>
+  </data>
+  <data name="SteamGuardCode" xml:space="preserve">
+    <value>验证码</value>
+  </data>
+  <data name="SteamGuardCodeWatermark" xml:space="preserve">
+    <value>输入 Steam 发来的验证码</value>
   </data>
 </root>

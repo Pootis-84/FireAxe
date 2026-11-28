@@ -57,6 +57,8 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
     private bool _isAutoDetectWorkshopItemLinkInClipboard = true;
     private bool _isAutoRedownload = false;
     private Uri? _webProxyUri = null;
+    private string _steamCmdExecutablePath = "";
+    private string _steamAccountUserName = "";
     private bool _isFileBackupEnabled = true;
     private int _maxRetainedBackupFileCount = 25;
     private int _fileBackupIntervalMinutes = 30;
@@ -822,6 +824,47 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
         {
             value = Math.Clamp(value, 1, 16);
             if (NotifyAndSetIfChanged(ref _maxConcurrentDownloads, value))
+            {
+                RequestSave = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The SteamCMD used for the workshop items Steam gives no direct url for. Empty means it is
+    /// detected automatically (next to the application, in the usual install directories or in PATH).
+    /// </summary>
+    [AllowNull]
+    [JsonProperty]
+    public string SteamCmdExecutablePath
+    {
+        get => _steamCmdExecutablePath;
+        set
+        {
+            value ??= "";
+            value = value.Trim();
+            if (NotifyAndSetIfChanged(ref _steamCmdExecutablePath, value))
+            {
+                RequestSave = true;
+            }
+        }
+    }
+
+    /// <summary>
+    /// The Steam account SteamCMD logs in with. Its login must already be cached by SteamCMD
+    /// itself: FireAxe never holds the password. Empty means an anonymous login, which some games
+    /// refuse.
+    /// </summary>
+    [AllowNull]
+    [JsonProperty]
+    public string SteamAccountUserName
+    {
+        get => _steamAccountUserName;
+        set
+        {
+            value ??= "";
+            value = value.Trim();
+            if (NotifyAndSetIfChanged(ref _steamAccountUserName, value))
             {
                 RequestSave = true;
             }

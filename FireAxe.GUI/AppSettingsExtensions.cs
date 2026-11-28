@@ -35,6 +35,15 @@ public static class AppSettingsExtensions
         return null;
     }
 
+    public static SteamCmdSettings GetSteamCmdSettings(this AppSettings appSettings)
+    {
+        ArgumentNullException.ThrowIfNull(appSettings);
+
+        return new SteamCmdSettings(
+            appSettings.SteamCmdExecutablePath,
+            appSettings.SteamAccountUserName);
+    }
+
     public static DownloadServiceSettings GetDownloadServiceSettings(this AppSettings appSettings)
     {
         ArgumentNullException.ThrowIfNull(appSettings);

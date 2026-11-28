@@ -11,6 +11,11 @@ public class WorkshopVpkAddon : VpkAddon
 {
     public const string MetaInfoFileName = ".workshop";
 
+    /// <summary>
+    /// The folder, inside the addon directory, that holds an item whose payload is not a VPK.
+    /// </summary>
+    public const string ContentDirectoryName = "content";
+
     public static readonly object ForceUseWorkshopTitle = new();
 
     internal static readonly JsonSerializerSettings s_metaInfoJsonSettings = new()
@@ -26,6 +31,8 @@ public class WorkshopVpkAddon : VpkAddon
     private Task<GetPublishedFileDetailsResult>? _getPublishedFileDetailsTask = null;
 
     private string? _currentVpkFileName = null;
+
+    private string? _currentContentDirectoryName = null;
 
     private IDownloadItem? _download = null;
 
@@ -58,6 +65,30 @@ public class WorkshopVpkAddon : VpkAddon
             return Path.Join(FullFilePath, currentFile);
         }
     }
+
+    /// <summary>
+    /// The directory of the item's loose files, relative to the addon directory, when the item is
+    /// not a VPK. Null when the item is a VPK or has not been downloaded.
+    /// </summary>
+    public string? ContentDirectoryPath
+    {
+        get
+        {
+            this.ThrowIfInvalid();
+
+            var currentDirectory = CurrentContentDirectoryName;
+            if (currentDirectory is null)
+            {
+                return null;
+            }
+            return Path.Join(FullFilePath, currentDirectory);
+        }
+    }
+
+    /// <summary>
+    /// Whether the payload of the item is on disk: a VPK file, or a folder of loose files.
+    /// </summary>
+    public bool HasContent => VpkFilePath is not null || CurrentContentDirectoryName is not null;
 
     [DisallowNull]
     public ulong? PublishedFileId
@@ -192,6 +223,24 @@ public class WorkshopVpkAddon : VpkAddon
             _currentVpkFileName = value;
             NotifyChanged();
             NotifyChanged(nameof(VpkFilePath));
+            NotifyChanged(nameof(HasContent));
+        }
+    }
+
+    private string? CurrentContentDirectoryName
+    {
+        get => _currentContentDirectoryName;
+        set
+        {
+            if (value == _currentContentDirectoryName)
+            {
+                return;
+            }
+
+            _currentContentDirectoryName = value;
+            NotifyChanged();
+            NotifyChanged(nameof(ContentDirectoryPath));
+            NotifyChanged(nameof(HasContent));
         }
     }
 
@@ -446,7 +495,7 @@ public class WorkshopVpkAddon : VpkAddon
         }
 
         WorkshopVpkNotLoadedProblem? vpkNotLoadedProblem = null;
-        if (VpkFilePath is null)
+        if (!HasContent)
         {
             vpkNotLoadedProblem = new(this);
         }
@@ -505,6 +554,7 @@ public class WorkshopVpkAddon : VpkAddon
             }
 
             CurrentVpkFileName = metaInfo?.CurrentFile;
+            CurrentContentDirectoryName = metaInfo?.CurrentDirectory;
 
             if (getPfdTask is not null)
             {
@@ -706,7 +756,7 @@ public class WorkshopVpkAddon : VpkAddon
                             needDownload = true;
                         }
                     }
-                    if (!File.Exists(Path.Join(dirPath, metaInfo.CurrentFile)))
+                    if (!IsPayloadPresent(dirPath, metaInfo))
                     {
                         needDownload = true;
                     }
@@ -714,77 +764,120 @@ public class WorkshopVpkAddon : VpkAddon
 
                 if (needDownload)
                 {
-                    string downloadFileName = $"{pfd.Title}-time_updated-{pfd.TimeUpdated}.vpk";
-                    downloadFileName = FileSystemUtils.SanitizeFileName(downloadFileName);
-                    if (downloadFileName == "")
-                    {
-                        downloadFileName = "UNNAMED.vpk";
-                    }
-                    downloadFileName = FileSystemUtils.GetUniqueFileName(downloadFileName, dirPath);
-                    string downloadFilePath = Path.Join(dirPath, downloadFileName);
-                    string url = pfd.FileUrl;
+                    string? downloadedFileName = null;
+                    string? downloadedDirectoryName = null;
+                    Exception? downloadException = null;
+                    string downloadUrl = pfd.FileUrl;
+                    string downloadFilePath = dirPath;
 
-                    if (string.IsNullOrWhiteSpace(url))
+                    if (!string.IsNullOrWhiteSpace(downloadUrl))
+                    {
+                        string downloadFileName = $"{pfd.Title}-time_updated-{pfd.TimeUpdated}.vpk";
+                        downloadFileName = FileSystemUtils.SanitizeFileName(downloadFileName);
+                        if (downloadFileName == "")
+                        {
+                            downloadFileName = "UNNAMED.vpk";
+                        }
+                        downloadFileName = FileSystemUtils.GetUniqueFileName(downloadFileName, dirPath);
+                        downloadFilePath = Path.Join(dirPath, downloadFileName);
+
+                        using (var download = downloadService.Download(downloadUrl, downloadFilePath))
+                        {
+                            invalid = await addonTaskCreator.StartNew(self => self.DownloadItem = download).ConfigureAwait(false);
+                            if (invalid)
+                            {
+                                return;
+                            }
+                            await download.WaitAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
+                            invalid = await addonTaskCreator.StartNew(self => self.DownloadItem = null).ConfigureAwait(false);
+                            if (invalid)
+                            {
+                                return;
+                            }
+                            var status = download.Status;
+                            if (status == DownloadStatus.Succeeded)
+                            {
+                                downloadedFileName = downloadFileName;
+                            }
+                            else if (status == DownloadStatus.Failed)
+                            {
+                                downloadException = download.Exception;
+                            }
+                        }
+                    }
+                    else
+                    {
+                        // Steam returns no direct url for items uploaded through SteamPipe: they are
+                        // only reachable through SteamCMD, and some games only serve them to an
+                        // account that owns the game.
+                        downloadUrl = $"https://steamcommunity.com/sharedfiles/filedetails/?id={publishedFileId}";
+                        using var steamCmdDownload = new SteamCmdDownloadItem(
+                            downloadUrl, dirPath, (long)Math.Min(pfd.FileSize, long.MaxValue));
+                        using var downloadCts = CancellationTokenSource.CreateLinkedTokenSource(
+                            cancellationToken, steamCmdDownload.CancellationToken);
+                        invalid = await addonTaskCreator.StartNew(self => self.DownloadItem = steamCmdDownload).ConfigureAwait(false);
+                        if (invalid)
+                        {
+                            return;
+                        }
+                        try
+                        {
+                            (downloadedFileName, downloadedDirectoryName) = await DownloadPayloadWithSteamCmdAsync(
+                                publishedFileId, dirPath, steamCmdDownload, downloadCts.Token).ConfigureAwait(false);
+                            steamCmdDownload.Complete(DownloadStatus.Succeeded);
+                        }
+                        catch (OperationCanceledException)
+                        {
+                            steamCmdDownload.Complete(DownloadStatus.Cancelled);
+                            throw;
+                        }
+                        catch (Exception ex)
+                        {
+                            Log.Error(ex, "Exception occurred during downloading the workshop item {PublishedFileId} with SteamCMD.", publishedFileId);
+                            steamCmdDownload.Complete(DownloadStatus.Failed, ex);
+                            downloadException = ex;
+                        }
+                        finally
+                        {
+                            invalid = await addonTaskCreator.StartNew(self => self.DownloadItem = null).ConfigureAwait(false);
+                        }
+                        if (invalid)
+                        {
+                            return;
+                        }
+                    }
+
+                    if (downloadException is null && (downloadedFileName is not null || downloadedDirectoryName is not null))
+                    {
+                        metaInfo = new WorkshopVpkMetaInfo()
+                        {
+                            PublishedFileId = publishedFileId,
+                            TimeUpdated = pfd.TimeUpdated,
+                            CurrentFile = downloadedFileName,
+                            CurrentDirectory = downloadedDirectoryName
+                        };
+                        File.WriteAllText(metaInfoPath, JsonConvert.SerializeObject(metaInfo, s_metaInfoJsonSettings));
+                        DeleteDownloadTempFiles(true);
+
+                        invalid = await addonTaskCreator.StartNew(self => self.InvalidateProblem<AddonDownloadFailedProblem>())
+                            .ConfigureAwait(false);
+                        if (invalid)
+                        {
+                            return;
+                        }
+                    }
+                    else if (downloadException is not null)
                     {
                         invalid = await addonTaskCreator.StartNew(
                             self => self.SetProblem(new AddonDownloadFailedProblem(self)
                             {
-                                Url = url,
+                                Url = downloadUrl,
                                 FilePath = downloadFilePath,
-                                Exception = new InvalidOperationException($"The download url of the published file {publishedFileId} is empty.")
+                                Exception = downloadException
                             })).ConfigureAwait(false);
                         if (invalid)
                         {
                             return;
-                        }
-                        return;
-                    }
-
-                    using (var download = downloadService.Download(url, downloadFilePath))
-                    {
-                        invalid = await addonTaskCreator.StartNew(self => self.DownloadItem = download).ConfigureAwait(false);
-                        if (invalid)
-                        {
-                            return;
-                        }
-                        await download.WaitAsync().WaitAsync(cancellationToken).ConfigureAwait(false);
-                        invalid = await addonTaskCreator.StartNew(self => self.DownloadItem = null).ConfigureAwait(false);
-                        if (invalid)
-                        {
-                            return;
-                        }
-                        var status = download.Status;
-                        if (status == DownloadStatus.Succeeded)
-                        {
-                            metaInfo = new WorkshopVpkMetaInfo()
-                            {
-                                PublishedFileId = publishedFileId,
-                                TimeUpdated = pfd.TimeUpdated,
-                                CurrentFile = downloadFileName
-                            };
-                            File.WriteAllText(metaInfoPath, JsonConvert.SerializeObject(metaInfo, s_metaInfoJsonSettings));
-                            DeleteDownloadTempFiles(true);
-
-                            invalid = await addonTaskCreator.StartNew(self => self.InvalidateProblem<AddonDownloadFailedProblem>())
-                                .ConfigureAwait(false);
-                            if (invalid)
-                            {
-                                return;
-                            }
-                        }
-                        else if (status == DownloadStatus.Failed)
-                        {
-                            invalid = await addonTaskCreator.StartNew(
-                                self => self.SetProblem(new AddonDownloadFailedProblem(self)
-                                {
-                                    Url = url,
-                                    FilePath = downloadFilePath,
-                                    Exception = download.Exception
-                                })).ConfigureAwait(false);
-                            if (invalid)
-                            {
-                                return;
-                            }
                         }
                     }
                 }
@@ -806,6 +899,7 @@ public class WorkshopVpkAddon : VpkAddon
                 invalid = await addonTaskCreator.StartNew(self =>
                 {
                     self.CurrentVpkFileName = metaInfo.CurrentFile;
+                    self.CurrentContentDirectoryName = metaInfo.CurrentDirectory;
                     self.InvalidateProblem<WorkshopVpkNotLoadedProblem>();
                 }).ConfigureAwait(false);
                 if (invalid)
@@ -834,6 +928,165 @@ public class WorkshopVpkAddon : VpkAddon
                 }).ConfigureAwait(false);
             }
         }
+    }
+
+    /// <summary>
+    /// Downloads the item with SteamCMD and moves its payload into the addon directory, either as
+    /// the single VPK such an item ships (Left 4 Dead 2) or as the folder of loose files that the
+    /// other games mount from <c>&lt;game&gt;/custom</c>.
+    /// </summary>
+    private async Task<(string? FileName, string? DirectoryName)> DownloadPayloadWithSteamCmdAsync(
+        ulong publishedFileId, string dirPath, SteamCmdDownloadItem download, CancellationToken cancellationToken)
+    {
+        var parentSettings = Root.ParentSettings
+            ?? throw new InvalidOperationException("The parent settings of the addon root are not set.");
+
+        string contentPath = await SteamCmdUtils.DownloadWorkshopItemAsync(
+            Root.Game.AppId,
+            publishedFileId,
+            parentSettings.SteamCmdSettings,
+            (request, ct) => parentSettings.RequestSteamGuardCodeAsync(request, ct),
+            cancellationToken,
+            progress => download.ReportProgress(progress.DownloadedBytes, progress.BytesPerSecondSpeed)).ConfigureAwait(false);
+
+        cancellationToken.ThrowIfCancellationRequested();
+
+        try
+        {
+            return InstallPayload(contentPath, dirPath);
+        }
+        finally
+        {
+            // The payload is a copy now; SteamCMD's own copy would otherwise double the disk usage.
+            try
+            {
+                if (Directory.Exists(contentPath))
+                {
+                    Directory.Delete(contentPath, true);
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Exception occurred during deleting the SteamCMD content directory: {Path}", contentPath);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Moves a downloaded payload into the addon directory: the single VPK it consists of stays a
+    /// VPK, anything else becomes the content folder.
+    /// </summary>
+    private static (string? FileName, string? DirectoryName) InstallPayload(string contentPath, string dirPath)
+    {
+        string[] rootFiles = Directory.EnumerateFiles(contentPath).ToArray();
+        if (rootFiles.Length == 1 && Path.GetExtension(rootFiles[0]).Equals(".vpk", StringComparison.OrdinalIgnoreCase))
+        {
+            string fileName = FileSystemUtils.SanitizeFileName(Path.GetFileName(rootFiles[0]));
+            if (fileName.Length == 0)
+            {
+                fileName = "UNNAMED.vpk";
+            }
+            fileName = FileSystemUtils.GetUniqueFileName(fileName, dirPath);
+            File.Move(rootFiles[0], Path.Join(dirPath, fileName));
+
+            // A previous version of the item may have been a folder.
+            DeleteContentDirectory(dirPath);
+            return (fileName, null);
+        }
+
+        // The engine mounts a folder of loose files from custom/ exactly like a VPK, so the files
+        // are moved as they are. Packing them would need the whole item in memory.
+        string contentDirectoryName = ContentDirectoryName;
+        string targetPath = Path.Join(dirPath, contentDirectoryName);
+        if (FileSystemUtils.Exists(targetPath))
+        {
+            FileSystemUtils.Delete(targetPath);
+        }
+        MoveDirectory(contentPath, targetPath);
+        return (null, contentDirectoryName);
+    }
+
+    /// <summary>
+    /// True when the payload the meta info points at is on disk, in the shape it describes.
+    /// </summary>
+    private static bool IsPayloadPresent(string dirPath, WorkshopVpkMetaInfo metaInfo)
+    {
+        if (metaInfo.CurrentFile is { Length: > 0 } currentFile)
+        {
+            return File.Exists(Path.Join(dirPath, currentFile));
+        }
+        if (metaInfo.CurrentDirectory is { Length: > 0 } currentDirectory)
+        {
+            return Directory.Exists(Path.Join(dirPath, currentDirectory));
+        }
+        return false;
+    }
+
+    private static void DeleteContentDirectory(string dirPath)
+    {
+        string contentPath = Path.Join(dirPath, ContentDirectoryName);
+        try
+        {
+            if (Directory.Exists(contentPath))
+            {
+                FileSystemUtils.Delete(contentPath);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Exception occurred during deleting the content directory: {Path}", contentPath);
+        }
+    }
+
+    /// <summary>
+    /// Moves a directory, copying across volumes because <see cref="Directory.Move(string, string)"/>
+    /// can't (the library and the SteamCMD installation usually sit on different drives).
+    /// </summary>
+    private static void MoveDirectory(string sourcePath, string targetPath)
+    {
+        try
+        {
+            Directory.Move(sourcePath, targetPath);
+            return;
+        }
+        catch (IOException)
+        {
+        }
+
+        Directory.CreateDirectory(targetPath);
+        foreach (string file in Directory.EnumerateFiles(sourcePath, "*", SearchOption.AllDirectories))
+        {
+            string targetFilePath = Path.Join(targetPath, Path.GetRelativePath(sourcePath, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(targetFilePath)!);
+            File.Move(file, targetFilePath, overwrite: true);
+        }
+        Directory.Delete(sourcePath, true);
+    }
+
+    protected override long? GetFileSize()
+    {
+        if (ContentDirectoryPath is { } contentDirectoryPath)
+        {
+            try
+            {
+                if (!Directory.Exists(contentDirectoryPath))
+                {
+                    return null;
+                }
+                long size = 0;
+                foreach (string file in Directory.EnumerateFiles(contentDirectoryPath, "*", SearchOption.AllDirectories))
+                {
+                    size += new FileInfo(file).Length;
+                }
+                return size;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Exception occurred during WorkshopVpkAddon.GetFileSize.");
+            }
+            return null;
+        }
+        return base.GetFileSize();
     }
 
     protected override async Task<byte[]?> DoGetImageAsync(CancellationToken cancellationToken)
@@ -969,6 +1222,7 @@ public class WorkshopVpkAddon : VpkAddon
         else if (name == nameof(FullFilePath))
         {
             NotifyChanged(nameof(VpkFilePath));
+            NotifyChanged(nameof(ContentDirectoryPath));
         }
     }
 }

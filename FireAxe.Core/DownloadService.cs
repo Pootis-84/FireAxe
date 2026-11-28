@@ -158,6 +158,8 @@ public sealed class DownloadService : IDownloadService
             private set => Volatile.Write(ref _downloadedBytes, value);
         }
 
+        public bool CanPause => true;
+
         public long TotalBytes
         {
             get => Volatile.Read(ref _totalBytes);

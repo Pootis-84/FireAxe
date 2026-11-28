@@ -179,6 +179,15 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
             context.SetOutput(Unit.Default);
         }).DisposeWith(disposables);
 
+        viewModel.SteamGuardCodeInteraction.RegisterHandler(async context =>
+        {
+            var window = new SteamGuardWindow
+            {
+                Prompt = context.Input.Prompt
+            };
+            context.SetOutput(await window.ShowDialog<string?>(this));
+        }).DisposeWith(disposables);
+
         viewModel.ShowExceptionInteraction.RegisterHandler(async context =>
         {
             await CommonMessageBoxes.ShowException(this, context.Input);

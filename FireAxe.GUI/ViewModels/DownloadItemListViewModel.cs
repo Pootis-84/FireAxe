@@ -126,7 +126,10 @@ public class DownloadItemListViewModel : ViewModelBase, IActivatableViewModel, I
     {
         foreach (var download in SelectedDownloadItems)
         {
-            download.Pause();
+            if (download.CanPause)
+            {
+                download.Pause();
+            }
         }
     }
 
@@ -134,7 +137,10 @@ public class DownloadItemListViewModel : ViewModelBase, IActivatableViewModel, I
     {
         foreach (var download in SelectedDownloadItems)
         {
-            download.Resume();
+            if (download.CanPause)
+            {
+                download.Resume();
+            }
         }
     }
 

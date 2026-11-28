@@ -4,20 +4,19 @@ namespace FireAxe;
 
 public class WorkshopVpkMetaInfo
 {
-    public required ulong PublishedFileId { get; init; }
+    public ulong PublishedFileId { get; init; }
 
-    public required ulong TimeUpdated { get; init; }
+    public ulong TimeUpdated { get; init; }
 
-    public required string CurrentFile 
-    { 
-        get; 
-        init
-        {
-            if (string.IsNullOrEmpty(value))
-            {
-                throw new ArgumentException("Cannot set the value to null or empty.");
-            }
-            field = value;
-        }
-    }
+    /// <summary>
+    /// The VPK file of the item, relative to the addon directory. Null when the item is a folder
+    /// of loose files, which is how every game except Left 4 Dead 2 mounts its addons.
+    /// </summary>
+    public string? CurrentFile { get; init; }
+
+    /// <summary>
+    /// The directory of the item's loose files, relative to the addon directory. Null when the
+    /// item is a VPK.
+    /// </summary>
+    public string? CurrentDirectory { get; init; }
 }

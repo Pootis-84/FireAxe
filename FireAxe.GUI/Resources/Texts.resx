@@ -1048,7 +1048,7 @@
     <value>Addon file does not exist.</value>
   </data>
   <data name="AddonDownloadFailedProblemExplain" xml:space="preserve">
-    <value>Download Failed ({0}). File Path: {1}. URL: {2}.</value>
+    <value>Download Failed ({0}). File Path: {1}. URL: {2}. {3}</value>
   </data>
   <data name="DownloadFailed" xml:space="preserve">
     <value>Download Failed</value>
@@ -1375,5 +1375,26 @@
   </data>
   <data name="FolderAddon" xml:space="preserve">
     <value>Folder Addon</value>
+  </data>
+  <data name="SteamCmd" xml:space="preserve">
+    <value>SteamCMD</value>
+  </data>
+  <data name="SteamCmdExecutablePath" xml:space="preserve">
+    <value>Executable path</value>
+  </data>
+  <data name="SteamCmdExecutablePathWatermark" xml:space="preserve">
+    <value>Detected automatically when empty</value>
+  </data>
+  <data name="SteamAccountUserName" xml:space="preserve">
+    <value>Steam account name</value>
+  </data>
+  <data name="SteamGuard" xml:space="preserve">
+    <value>Steam Guard</value>
+  </data>
+  <data name="SteamGuardCode" xml:space="preserve">
+    <value>Code</value>
+  </data>
+  <data name="SteamGuardCodeWatermark" xml:space="preserve">
+    <value>The code Steam sent you</value>
   </data>
 </root>

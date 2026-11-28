@@ -2,7 +2,7 @@
 # FireAxe
 **English** | **[简体中文](README.zh-Hans.md)**
 
-**Note: The code in this repository has been modified by AI to add support for other Source games.**
+**Note: This repository's code was modified by AI. Added support for other Source games.**
 
 **[Upstream](https://github.com/AkinaLTS/FireAxe_Alt) | [Original Repository](https://github.com/ktxiaok/FireAxe)**
 
@@ -32,6 +32,7 @@ FireAxe is an open-source GUI tool for managing addons of Source games. It has t
 - Click the menu item "Game -> Manage..." to set, for every game, the directory that stores its addons and its install directory. A game appears in the Game menu once it has an addon directory; picking it there switches to it. Games FireAxe doesn't know yet can be added there too (name, game folder, executable, Steam app id).
 - If you have local VPK files, put them into the directory. Then click the menu item "File -> Import" to import them. A folder of loose files is imported as a folder addon; for every game except Left 4 Dead 2 it is mounted as a symbolic link in `<game>/custom`, and for Left 4 Dead 2 it can only be managed and exported, because `addonlist.txt` understands VPKs only.
 - If you want workshop items, right click to open the context menu and click the menu item "New -> Workshop Addon". Then write the item id. FireAxe will download files you need automatically.
+  - Steam gives no direct download url for the items of most games and serves them through SteamCMD only, some of them only to an account that owns the game: set the SteamCMD executable and, if needed, that account in Settings -> SteamCMD. SteamCMD logs in with the ticket cached on this computer, so log in to SteamCMD once yourself ("steamcmd +login <account>") and complete the Steam Guard verification; FireAxe never stores the password.
 - You can create some groups to organize addons.
 - Enable the addons you want and then click the menu item "Operations -> Push" to push the enablement state to the game.
 - You can click the check button to keep the status up to date.
