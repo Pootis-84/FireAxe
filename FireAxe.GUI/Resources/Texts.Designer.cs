@@ -2288,15 +2288,6 @@ namespace FireAxe.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to Open the directory where addons are stored. Do not open &quot;left4dead2/addons&quot; or &quot;left4dead2/addon/workshop&quot;!.
-        /// </summary>
-        public static string OpenDirectoryNote {
-            get {
-                return ResourceManager.GetString("OpenDirectoryNote", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to Open a directory where the addons are stored. .
         /// </summary>
         public static string OpenDirectoryTip {
@@ -3805,6 +3796,24 @@ namespace FireAxe.Resources {
         public static string Manage {
             get {
                 return ResourceManager.GetString("Manage", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Manage Games.
+        /// </summary>
+        public static string ManageGames {
+            get {
+                return ResourceManager.GetString("ManageGames", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Choose or add a game and set its addon library directory..
+        /// </summary>
+        public static string ManageGamesNote {
+            get {
+                return ResourceManager.GetString("ManageGamesNote", resourceCulture);
             }
         }
         

@@ -70,8 +70,8 @@
             <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
               <StackPanel>
                 <TextBlock Classes="Heading1" Text="{Binding Title}" Margin="0, 0, 0, 10"/>
-                <!--key directories of a registered game, kept above the descriptive settings-->
-                <StackPanel IsVisible="{Binding Game, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <!--key directories of a game-->
+                <StackPanel>
                   <TextBlock Classes="PropertyName" Text="{x:Static r:Texts.GamePath}"/>
                   <Grid ColumnDefinitions="*,Auto" Margin="0, 5, 0, 8">
                     <TextBox
@@ -118,8 +118,8 @@
                   Text="{x:Static r:Texts.GameDescriptionNote}"
                   TextWrapping="Wrap"
                   Margin="0, 0, 0, 10"/>
-                <!--launch options, once the game is registered-->
-                <StackPanel IsVisible="{Binding Game, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <!--launch options-->
+                <StackPanel>
                   <!--empty uses the launch options configured in Steam-->
                   <TextBlock Classes="PropertyName" Text="{x:Static r:Texts.CustomLaunchOptions}"/>
                   <TextBox

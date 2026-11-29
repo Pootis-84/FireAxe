@@ -169,7 +169,7 @@
         HorizontalAlignment="Center"
         VerticalAlignment="Center">
         <Button
-          Command="{Binding OpenDirectoryCommand}"
+          Command="{Binding OpenGameManagementWindowCommand}"
           HorizontalAlignment="Center"
           VerticalAlignment="Center">
           <StackPanel Orientation="Horizontal">
@@ -179,14 +179,14 @@
               Height="{Binding $self.Width}"/>
             <Control Width="10"/>
             <TextBlock
-              Text="{x:Static r:Texts.OpenDirectory}"
+              Text="{x:Static r:Texts.ManageGames}"
               FontSize="30"
               VerticalAlignment="Center"/>
           </StackPanel>
         </Button>
         <Control Height="15"/>
         <TextBlock
-          Text="{x:Static r:Texts.OpenDirectoryNote}"
+          Text="{x:Static r:Texts.ManageGamesNote}"
           TextWrapping="Wrap"
           TextAlignment="Center"
           VerticalAlignment="Center"/>

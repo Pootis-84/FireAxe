@@ -1100,9 +1100,6 @@
   <data name="LastPushedAt" xml:space="preserve">
     <value>Last pushed at {0}</value>
   </data>
-  <data name="OpenDirectoryNote" xml:space="preserve">
-    <value>Open the directory where your addons are stored. Do not open the game's own addon directory!</value>
-  </data>
   <data name="OpeningDirectory" xml:space="preserve">
     <value>Opening Directory...</value>
   </data>
@@ -1306,6 +1303,12 @@
   </data>
   <data name="Manage" xml:space="preserve">
     <value>Manage...</value>
+  </data>
+  <data name="ManageGames" xml:space="preserve">
+    <value>Manage Games</value>
+  </data>
+  <data name="ManageGamesNote" xml:space="preserve">
+    <value>Choose or add a game and set its addon library directory.</value>
   </data>
   <data name="ManageTip" xml:space="preserve">
     <value>Change the game of this library, its install directory and its launch options.</value>

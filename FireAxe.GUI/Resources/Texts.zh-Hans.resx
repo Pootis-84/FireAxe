@@ -1100,9 +1100,6 @@
   <data name="LastPushedAt" xml:space="preserve">
     <value>最近推送于 {0}</value>
   </data>
-  <data name="OpenDirectoryNote" xml:space="preserve">
-    <value>打开存放你模组的目录。不要去打开游戏自己的模组目录！</value>
-  </data>
   <data name="OpeningDirectory" xml:space="preserve">
     <value>打开目录中...</value>
   </data>
@@ -1306,6 +1303,12 @@
   </data>
   <data name="Manage" xml:space="preserve">
     <value>管理...</value>
+  </data>
+  <data name="ManageGames" xml:space="preserve">
+    <value>管理游戏</value>
+  </data>
+  <data name="ManageGamesNote" xml:space="preserve">
+    <value>选择或添加游戏，并设置它的模组库目录。</value>
   </data>
   <data name="ManageTip" xml:space="preserve">
     <value>更改这个库对应的游戏、它的安装路径和启动参数。</value>

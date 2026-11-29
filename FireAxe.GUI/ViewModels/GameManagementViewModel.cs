@@ -155,6 +155,15 @@ public class GameManagementEntryViewModel : ViewModelBase
     private string _executableName = "hl2.exe";
     private string _appId = "";
 
+    /// <summary>Paths typed before the game is registered; written to it once it exists.</summary>
+    private string _pendingGamePath = "";
+    private string _pendingLibraryDirectory = "";
+    private string _pendingCustomLaunchOptions = "";
+
+    /// <summary>A path the settings accept: valid characters and rooted, like their setters require.</summary>
+    private static bool IsStoreablePath(string path) =>
+        path.Length > 0 && FileSystemUtils.IsValidPath(path) && System.IO.Path.IsPathRooted(path);
+
     /// <summary>Creates the row of a new game the user hasn't described yet.</summary>
     public GameManagementEntryViewModel(GameManagementViewModel owner)
     {
@@ -187,8 +196,32 @@ public class GameManagementEntryViewModel : ViewModelBase
         get => _game;
         private set
         {
-            this.RaiseAndSetIfChanged(ref _game, value);
+            if (ReferenceEquals(_game, value))
+            {
+                return;
+            }
+            _game = value;
+            this.RaisePropertyChanged(nameof(Game));
             this.RaisePropertyChanged(nameof(CanRemove));
+            if (value is null)
+            {
+                return;
+            }
+            if (IsStoreablePath(_pendingGamePath))
+            {
+                _owner.Settings.SetGamePath(value, _pendingGamePath);
+            }
+            if (IsStoreablePath(_pendingLibraryDirectory))
+            {
+                _owner.Settings.SetLibraryDirectory(value, _pendingLibraryDirectory);
+            }
+            if (_pendingCustomLaunchOptions.Length > 0)
+            {
+                _owner.Settings.SetCustomLaunchOptions(value, _pendingCustomLaunchOptions);
+            }
+            this.RaisePropertyChanged(nameof(GamePath));
+            this.RaisePropertyChanged(nameof(LibraryDirectory));
+            this.RaisePropertyChanged(nameof(CustomLaunchOptions));
         }
     }
 
@@ -272,11 +305,12 @@ public class GameManagementEntryViewModel : ViewModelBase
     /// <summary>The library directory this game's addons are managed in, or empty.</summary>
     public string LibraryDirectory
     {
-        get => Game is null ? "" : _owner.Settings.GetLibraryDirectory(Game);
+        get => Game is null ? _pendingLibraryDirectory : _owner.Settings.GetLibraryDirectory(Game);
         set
         {
             if (Game is null)
             {
+                Set(ref _pendingLibraryDirectory, value, nameof(LibraryDirectory));
                 return;
             }
             _owner.Settings.SetLibraryDirectory(Game, value);
@@ -287,11 +321,12 @@ public class GameManagementEntryViewModel : ViewModelBase
     /// <summary>The install directory of the game, or empty.</summary>
     public string GamePath
     {
-        get => Game is null ? "" : _owner.Settings.GetGamePath(Game);
+        get => Game is null ? _pendingGamePath : _owner.Settings.GetGamePath(Game);
         set
         {
             if (Game is null)
             {
+                Set(ref _pendingGamePath, value, nameof(GamePath));
                 return;
             }
             _owner.Settings.SetGamePath(Game, value);
@@ -305,11 +340,12 @@ public class GameManagementEntryViewModel : ViewModelBase
     /// </summary>
     public string CustomLaunchOptions
     {
-        get => Game is null ? "" : _owner.Settings.GetCustomLaunchOptions(Game);
+        get => Game is null ? _pendingCustomLaunchOptions : _owner.Settings.GetCustomLaunchOptions(Game);
         set
         {
             if (Game is null)
             {
+                Set(ref _pendingCustomLaunchOptions, value, nameof(CustomLaunchOptions));
                 return;
             }
             _owner.Settings.SetCustomLaunchOptions(Game, value);
