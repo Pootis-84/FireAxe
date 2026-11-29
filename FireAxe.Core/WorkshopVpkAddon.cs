@@ -553,8 +553,11 @@ public class WorkshopVpkAddon : VpkAddon
                 }
             }
 
-            CurrentVpkFileName = metaInfo?.CurrentFile;
-            CurrentContentDirectoryName = metaInfo?.CurrentDirectory;
+            // A record whose payload is gone must not count as loaded: HasContent drives the automatic
+            // re-download, and a stale name would make it skip this addon.
+            bool payloadPresent = metaInfo is not null && IsPayloadPresent(dirPath, metaInfo);
+            CurrentVpkFileName = payloadPresent ? metaInfo!.CurrentFile : null;
+            CurrentContentDirectoryName = payloadPresent ? metaInfo!.CurrentDirectory : null;
 
             if (getPfdTask is not null)
             {
@@ -694,7 +697,10 @@ public class WorkshopVpkAddon : VpkAddon
                     {
                         return;
                     }
-                    image = await httpClient.GetByteArrayAsync(imageUrl, cancellationToken).ConfigureAwait(false);
+                    if (!string.IsNullOrWhiteSpace(imageUrl))
+                    {
+                        image = await httpClient.GetByteArrayAsync(imageUrl, cancellationToken).ConfigureAwait(false);
+                    }
                 }
                 catch (OperationCanceledException)
                 {
@@ -896,11 +902,22 @@ public class WorkshopVpkAddon : VpkAddon
 
             if (metaInfo is not null)
             {
+                // Only a payload that is on disk counts as loaded. A failed download leaves the old
+                // record behind, and publishing it would make HasContent claim content that isn't
+                // there, which in turn makes the automatic re-download skip this addon.
+                bool payloadOnDisk = IsPayloadPresent(dirPath, metaInfo);
                 invalid = await addonTaskCreator.StartNew(self =>
                 {
-                    self.CurrentVpkFileName = metaInfo.CurrentFile;
-                    self.CurrentContentDirectoryName = metaInfo.CurrentDirectory;
-                    self.InvalidateProblem<WorkshopVpkNotLoadedProblem>();
+                    self.CurrentVpkFileName = payloadOnDisk ? metaInfo.CurrentFile : null;
+                    self.CurrentContentDirectoryName = payloadOnDisk ? metaInfo.CurrentDirectory : null;
+                    if (payloadOnDisk)
+                    {
+                        self.InvalidateProblem<WorkshopVpkNotLoadedProblem>();
+                    }
+                    else
+                    {
+                        self.SetProblem(new WorkshopVpkNotLoadedProblem(self));
+                    }
                 }).ConfigureAwait(false);
                 if (invalid)
                 {
@@ -941,7 +958,10 @@ public class WorkshopVpkAddon : VpkAddon
         var parentSettings = Root.ParentSettings
             ?? throw new InvalidOperationException("The parent settings of the addon root are not set.");
 
-        string contentPath = await SteamCmdUtils.DownloadWorkshopItemAsync(
+        // The lease holds the SteamCMD run lock until this method returns: the payload is imported
+        // while no other download can reuse chunks from it, and disposing deletes SteamCMD's copy
+        // together with its record.
+        using var lease = await SteamCmdUtils.DownloadWorkshopItemAsync(
             Root.Game.AppId,
             publishedFileId,
             parentSettings.SteamCmdSettings,
@@ -951,25 +971,7 @@ public class WorkshopVpkAddon : VpkAddon
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        try
-        {
-            return InstallPayload(contentPath, dirPath);
-        }
-        finally
-        {
-            // The payload is a copy now; SteamCMD's own copy would otherwise double the disk usage.
-            try
-            {
-                if (Directory.Exists(contentPath))
-                {
-                    Directory.Delete(contentPath, true);
-                }
-            }
-            catch (Exception ex)
-            {
-                Log.Warning(ex, "Exception occurred during deleting the SteamCMD content directory: {Path}", contentPath);
-            }
-        }
+        return InstallPayload(lease.ContentPath, dirPath);
     }
 
     /// <summary>
@@ -1013,7 +1015,10 @@ public class WorkshopVpkAddon : VpkAddon
     {
         if (metaInfo.CurrentFile is { Length: > 0 } currentFile)
         {
-            return File.Exists(Path.Join(dirPath, currentFile));
+            // A VPK payload always carries its extension; a record without one is stale, and the
+            // engine could not mount such a file either.
+            return currentFile.EndsWith(".vpk", StringComparison.OrdinalIgnoreCase)
+                && File.Exists(Path.Join(dirPath, currentFile));
         }
         if (metaInfo.CurrentDirectory is { Length: > 0 } currentDirectory)
         {
@@ -1121,7 +1126,10 @@ public class WorkshopVpkAddon : VpkAddon
             string imageUrl = publishedFileDetails.PreviewUrl;
             try
             {
-                image = await httpClient.GetByteArrayAsync(imageUrl, cancellationToken).ConfigureAwait(false);
+                if (!string.IsNullOrWhiteSpace(imageUrl))
+                {
+                    image = await httpClient.GetByteArrayAsync(imageUrl, cancellationToken).ConfigureAwait(false);
+                }
             }
             catch (OperationCanceledException)
             {

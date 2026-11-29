@@ -18,6 +18,12 @@ using Avalonia.Input.Platform;
 
 namespace FireAxe.ViewModels;
 
+/// <summary>
+/// Input of <see cref="MainWindowViewModel.SteamGuardCodeInteraction"/>: the Steam Guard prompt
+/// together with the cancellation token of the download that asked for the code.
+/// </summary>
+public sealed record SteamGuardCodePromptRequest(SteamGuardCodeRequest Request, CancellationToken CancellationToken);
+
 public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, ISaveable, IDisposable
 {
     private class AddonRootParentSettings : IAddonRootParentSettings
@@ -621,9 +627,10 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
 
     /// <summary>
     /// Asks the user for the code Steam Guard demands while SteamCMD logs in. Null cancels the
-    /// download.
+    /// download. The input carries the download's cancellation token so the prompt is skipped or
+    /// closed when the download is cancelled.
     /// </summary>
-    public Interaction<SteamGuardCodeRequest, string?> SteamGuardCodeInteraction { get; } = new();
+    public Interaction<SteamGuardCodePromptRequest, string?> SteamGuardCodeInteraction { get; } = new();
 
     public Interaction<WorkshopVpkAddon.DeleteRedundantVpkFilesReport, Unit> ShowDeleteRedundantVpkFilesSuccessInteraction { get; } = new();
 
@@ -1125,12 +1132,29 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled<string?>(cancellationToken);
+        }
+
         var completionSource = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         Dispatcher.UIThread.Post(async () =>
         {
+            // The download may have been cancelled while this request waited in the dispatcher
+            // queue; do not open a prompt nobody is waiting for anymore.
+            if (cancellationToken.IsCancellationRequested)
+            {
+                completionSource.TrySetCanceled(cancellationToken);
+                return;
+            }
             try
             {
-                completionSource.TrySetResult(await SteamGuardCodeInteraction.Handle(request));
+                completionSource.TrySetResult(await SteamGuardCodeInteraction.Handle(
+                    new SteamGuardCodePromptRequest(request, cancellationToken)));
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                completionSource.TrySetCanceled(cancellationToken);
             }
             catch (Exception ex)
             {

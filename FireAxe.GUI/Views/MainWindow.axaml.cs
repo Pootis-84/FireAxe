@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Threading;
 using FireAxe.ViewModels;
 using FireAxe.Resources;
 using ReactiveUI;
@@ -181,11 +182,51 @@ public partial class MainWindow : ReactiveWindow<MainWindowViewModel>
 
         viewModel.SteamGuardCodeInteraction.RegisterHandler(async context =>
         {
+            var promptRequest = context.Input;
+            var cancellationToken = promptRequest.CancellationToken;
+            if (cancellationToken.IsCancellationRequested)
+            {
+                context.SetOutput(null);
+                return;
+            }
+
             var window = new SteamGuardWindow
             {
-                Prompt = context.Input.Prompt
+                Prompt = promptRequest.Request.Prompt
             };
-            context.SetOutput(await window.ShowDialog<string?>(this));
+            // The callback targets this window instance only, so a stale cancellation can never
+            // close a later prompt. Closing on the dispatcher keeps the window operation on the UI
+            // thread; ShowDialog below runs on that same thread, so the close is processed once the
+            // dialog is actually open.
+            var registration = cancellationToken.Register(() =>
+            {
+                Dispatcher.UIThread.Post(() =>
+                {
+                    if (window.IsVisible)
+                    {
+                        window.Close(null);
+                    }
+                });
+            });
+            try
+            {
+                // Cancellation can arrive between creating the window and registering above; do not
+                // show a dialog whose download already stopped waiting.
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    context.SetOutput(null);
+                    return;
+                }
+                context.SetOutput(await window.ShowDialog<string?>(this));
+            }
+            finally
+            {
+                registration.Dispose();
+                if (window.IsVisible)
+                {
+                    window.Close(null);
+                }
+            }
         }).DisposeWith(disposables);
 
         viewModel.ShowExceptionInteraction.RegisterHandler(async context =>

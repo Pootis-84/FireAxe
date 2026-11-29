@@ -240,6 +240,13 @@ public abstract class VpkAddon : AddonNode
         {
             return false;
         }
+        // A stale record can point at a directory; Windows reports reading one as a file as
+        // "access denied", which is not worth an exception in the log.
+        if (Directory.Exists(path))
+        {
+            Log.Debug("The VPK path is a directory and holds no VPK: {Path}", path);
+            return false;
+        }
         try
         {
             pak = new Package();

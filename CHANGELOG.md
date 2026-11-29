@@ -22,6 +22,8 @@
 - change: the VPK conflict ignore list is per game; the exported Half-Life 2 vanilla file list is only applied to Half-Life 2 family games
 - change: the replacement overview is only offered for Left 4 Dead 2
 - fix: multi-part VPKs keep their `_dir.vpk` suffix and chunk numbering when linked into `custom`, so the engine can still resolve the chunks
+- fix: a SteamCMD download could fail with "(Failure)" for an item whose content FireAxe had already imported: SteamCMD keeps its own record of the imported items, and with their directories deleted it took the missing files for chunks it could reuse and cancelled the whole download ("Missing game files"); the record now goes away together with the directory, and the records of items whose directory is gone are dropped before every download, so an existing installation repairs itself
+- fix: a workshop addon whose recorded payload name does not end in `.vpk` was treated as loaded, so it was never downloaded again and failed every check with an access denied exception; such a record now counts as a missing payload and is fetched again, and a path that is a directory is no longer read as a VPK
 # v0.7.6
 - add: new window: Replacement Overview (Tools -> Replacement Overview). It shows, for every weapon, melee weapon, throwable/healing item, common infected and special infected slot, which addons replace it, whether they are enabled, which one takes effect, and which slots are still vanilla
 - add: the Replacement Overview detects texture-only replacements (material files without a model) and texture-only melee weapon skins
