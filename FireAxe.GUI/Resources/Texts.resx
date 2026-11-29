@@ -123,6 +123,18 @@
   <data name="AboutApp" xml:space="preserve">
     <value>About FireAxe</value>
   </data>
+  <data name="OriginalAuthorColon" xml:space="preserve">
+    <value>Original Author: </value>
+  </data>
+  <data name="OriginalRepositoryColon" xml:space="preserve">
+    <value>Original Repository: </value>
+  </data>
+  <data name="GithubRepoLinkColon" xml:space="preserve">
+    <value>Github Repo Link: </value>
+  </data>
+  <data name="LicenseColon" xml:space="preserve">
+    <value>License: </value>
+  </data>
   <data name="Add" xml:space="preserve">
     <value>Add</value>
   </data>

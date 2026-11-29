@@ -79,6 +79,42 @@ namespace FireAxe.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Original Author: .
+        /// </summary>
+        public static string OriginalAuthorColon {
+            get {
+                return ResourceManager.GetString("OriginalAuthorColon", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Original Repository: .
+        /// </summary>
+        public static string OriginalRepositoryColon {
+            get {
+                return ResourceManager.GetString("OriginalRepositoryColon", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to Github Repo Link: .
+        /// </summary>
+        public static string GithubRepoLinkColon {
+            get {
+                return ResourceManager.GetString("GithubRepoLinkColon", resourceCulture);
+            }
+        }
+        
+        /// <summary>
+        ///   Looks up a localized string similar to License: .
+        /// </summary>
+        public static string LicenseColon {
+            get {
+                return ResourceManager.GetString("LicenseColon", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Add.
         /// </summary>
         public static string Add {

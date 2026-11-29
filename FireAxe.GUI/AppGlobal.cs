@@ -14,6 +14,8 @@ public static class AppGlobal
 
     public const string GithubRepoLink = "https://github.com/Pootis-84/FireAxe";
 
+    public const string OriginalGithubRepoLink = "https://github.com/ktxiaok/FireAxe";
+
     public static string GetGitHubApiUrl(string repository) => $"https://api.github.com/repos/{repository}";
 
     public static string GetGithubReleasesUrl(string repository) => $"https://github.com/{repository}/releases";

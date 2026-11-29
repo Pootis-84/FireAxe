@@ -45,7 +45,7 @@
         <SelectableTextBlock
           Text="{x:Static local:AppGlobal.VersionString}"
           FontSize="15"/>
-        
+
         <SelectableTextBlock
           Text="Powered by Avalonia!"
           Margin="10, 0, 0, 0"/>
@@ -62,21 +62,21 @@
         Text="{x:Static r:Texts.AppDescription}"
         FontSize="16"/>
     </Panel>
-    
+
     <StackPanel
       Orientation="Horizontal"
       Margin="0, 5, 5, 5">
       <SelectableTextBlock
         Text="{x:Static r:Texts.AuthorColon}"/>
       <SelectableTextBlock
-        Text="KtOrangeeK(ktxiaok)  ktxiaok@foxmail.com"/>
+        Text="Pootis-84  pootis0084@outlook.com"/>
     </StackPanel>
 
     <StackPanel
       Orientation="Horizontal"
       Margin="0, 5, 5, 5">
       <SelectableTextBlock
-        Text="Github Repo Link: "/>
+        Text="{x:Static r:Texts.GithubRepoLinkColon}"/>
       <SelectableTextBlock
         Text="{x:Static local:AppGlobal.GithubRepoLink}"/>
     </StackPanel>
@@ -85,7 +85,25 @@
       Orientation="Horizontal"
       Margin="0, 5, 5, 5">
       <SelectableTextBlock
-        Text="License: "/>
+        Text="{x:Static r:Texts.OriginalAuthorColon}"/>
+      <SelectableTextBlock
+        Text="KtOrangeeK(ktxiaok)  ktxiaok@foxmail.com"/>
+    </StackPanel>
+
+    <StackPanel
+      Orientation="Horizontal"
+      Margin="0, 5, 5, 5">
+      <SelectableTextBlock
+        Text="{x:Static r:Texts.OriginalRepositoryColon}"/>
+      <SelectableTextBlock
+        Text="{x:Static local:AppGlobal.OriginalGithubRepoLink}"/>
+    </StackPanel>
+
+    <StackPanel
+      Orientation="Horizontal"
+      Margin="0, 5, 5, 5">
+      <SelectableTextBlock
+        Text="{x:Static r:Texts.LicenseColon}"/>
       <SelectableTextBlock
         Text="{x:Static local:AppGlobal.License}"/>
     </StackPanel>
