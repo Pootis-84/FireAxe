@@ -12,9 +12,10 @@ public class WorkshopVpkAddon : VpkAddon
     public const string MetaInfoFileName = ".workshop";
 
     /// <summary>
-    /// The folder, inside the addon directory, that holds an item whose payload is not a VPK.
+    /// Upper bound for the payload's title and version stem. The extension and a possible
+    /// <c>_dir</c> suffix still have to fit into a file name component.
     /// </summary>
-    public const string ContentDirectoryName = "content";
+    private const int MaxPayloadBaseNameLength = 200;
 
     public static readonly object ForceUseWorkshopTitle = new();
 
@@ -470,16 +471,23 @@ public class WorkshopVpkAddon : VpkAddon
             }
         }
         bool currentVpkPresent = false;
-        if (metaInfo?.CurrentFile is { } currentVpk)
+        if (metaInfo?.CurrentFile is { Length: > 0 } currentVpk && IsSimplePayloadName(currentVpk))
         {
-            for (int i = 0, len = vpks.Count; i < len; i++)
+            string currentVpkPath = Path.Join(dirPath, currentVpk);
+            currentVpkPresent = File.Exists(currentVpkPath);
+            if (currentVpkPresent)
             {
-                if (Path.GetFileName(vpks[i]) == currentVpk)
+                // A multi-part VPK is one payload: its data chunks are as current as the directory
+                // file, and reporting them as redundant would delete the item's content.
+                var currentNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { currentVpk };
+                if (VpkUtils.TryGetDirectoryVpkStem(currentVpkPath, out _))
                 {
-                    vpks.RemoveAt(i);
-                    currentVpkPresent = true;
-                    break;
+                    foreach (var (chunkPath, _) in VpkUtils.EnumerateVpkDataChunks(currentVpkPath))
+                    {
+                        currentNames.Add(Path.GetFileName(chunkPath));
+                    }
                 }
+                vpks.RemoveAll(path => currentNames.Contains(Path.GetFileName(path)));
             }
         }
 
@@ -855,6 +863,13 @@ public class WorkshopVpkAddon : VpkAddon
 
                 if (needDownload)
                 {
+                    // The payload carries the workshop title and the version it belongs to. The
+                    // name is computed before the download because the direct url path needs it
+                    // as the target file name; SteamCMD gets it after it has fetched the content.
+                    string payloadBaseName = pfd is not null
+                        ? GetPayloadBaseName(pfd.Title, pfd.TimeUpdated)
+                        : GetPayloadBaseName($"workshop_{publishedFileId}", 0);
+
                     string? downloadedFileName = null;
                     string? downloadedDirectoryName = null;
                     Exception? downloadException = null;
@@ -863,13 +878,7 @@ public class WorkshopVpkAddon : VpkAddon
 
                     if (!string.IsNullOrWhiteSpace(downloadUrl))
                     {
-                        string downloadFileName = $"{pfd!.Title}-time_updated-{pfd.TimeUpdated}.vpk";
-                        downloadFileName = FileSystemUtils.SanitizeFileName(downloadFileName);
-                        if (downloadFileName == "")
-                        {
-                            downloadFileName = "UNNAMED.vpk";
-                        }
-                        downloadFileName = FileSystemUtils.GetUniqueFileName(downloadFileName, dirPath);
+                        string downloadFileName = payloadBaseName + ".vpk";
                         downloadFilePath = Path.Join(dirPath, downloadFileName);
 
                         using (var download = downloadService.Download(downloadUrl, downloadFilePath))
@@ -914,7 +923,7 @@ public class WorkshopVpkAddon : VpkAddon
                         try
                         {
                             (downloadedFileName, downloadedDirectoryName) = await DownloadPayloadWithSteamCmdAsync(
-                                publishedFileId, dirPath, steamCmdDownload, downloadCts.Token).ConfigureAwait(false);
+                                publishedFileId, dirPath, payloadBaseName, steamCmdDownload, downloadCts.Token).ConfigureAwait(false);
                             steamCmdDownload.Complete(DownloadStatus.Succeeded);
                         }
                         catch (OperationCanceledException)
@@ -958,6 +967,13 @@ public class WorkshopVpkAddon : VpkAddon
 
                     if (downloadException is null && (downloadedFileName is not null || downloadedDirectoryName is not null))
                     {
+                        // The new payload is in place; the record still points at the previous
+                        // version, which can be cleaned up now without risking a failed download.
+                        CleanUpOldPayload(dirPath, metaInfo,
+                            downloadedFileName is not null
+                                ? Path.Join(dirPath, downloadedFileName)
+                                : Path.Join(dirPath, downloadedDirectoryName!));
+
                         metaInfo = new WorkshopVpkMetaInfo()
                         {
                             PublishedFileId = publishedFileId,
@@ -992,6 +1008,27 @@ public class WorkshopVpkAddon : VpkAddon
                 }
                 else
                 {
+                    if (pfd is not null && metaInfo is not null && IsPayloadPresent(dirPath, metaInfo))
+                    {
+                        // An existing payload keeps the name of the version it actually holds:
+                        // using the workshop's current time_updated would label an outdated
+                        // payload as the new one when automatic updates are off.
+                        ulong nameTime = metaInfo.TimeUpdated != 0 ? metaInfo.TimeUpdated : pfd.TimeUpdated;
+                        string expectedBaseName = GetPayloadBaseName(pfd.Title, nameTime);
+                        if (!IsPayloadNamedAs(metaInfo, expectedBaseName))
+                        {
+                            var (renamedFile, renamedDirectory) = RenamePayloadToBase(dirPath, metaInfo, expectedBaseName);
+                            metaInfo = new WorkshopVpkMetaInfo()
+                            {
+                                PublishedFileId = metaInfo.PublishedFileId,
+                                TimeUpdated = metaInfo.TimeUpdated,
+                                CurrentFile = renamedFile,
+                                CurrentDirectory = renamedDirectory
+                            };
+                            File.WriteAllText(metaInfoPath, JsonConvert.SerializeObject(metaInfo, s_metaInfoJsonSettings));
+                        }
+                    }
+
                     DeleteDownloadTempFiles(true);
 
                     invalid = await addonTaskCreator.StartNew(self => self.InvalidateProblem<AddonDownloadFailedProblem>())
@@ -1051,12 +1088,11 @@ public class WorkshopVpkAddon : VpkAddon
     }
 
     /// <summary>
-    /// Downloads the item with SteamCMD and moves its payload into the addon directory, either as
-    /// the single VPK such an item ships (Left 4 Dead 2) or as the folder of loose files that the
-    /// other games mount from <c>&lt;game&gt;/custom</c>.
+    /// Downloads the item with SteamCMD and moves its payload into the addon directory under the
+    /// item's title and version, as a single file, a multi-part VPK, or a folder of loose files.
     /// </summary>
     private async Task<(string? FileName, string? DirectoryName)> DownloadPayloadWithSteamCmdAsync(
-        ulong publishedFileId, string dirPath, SteamCmdDownloadItem download, CancellationToken cancellationToken)
+        ulong publishedFileId, string dirPath, string payloadBaseName, SteamCmdDownloadItem download, CancellationToken cancellationToken)
     {
         var parentSettings = Root.ParentSettings
             ?? throw new InvalidOperationException("The parent settings of the addon root are not set.");
@@ -1074,16 +1110,74 @@ public class WorkshopVpkAddon : VpkAddon
 
         cancellationToken.ThrowIfCancellationRequested();
 
-        return InstallPayload(lease.ContentPath, dirPath);
+        return InstallPayload(lease.ContentPath, dirPath, payloadBaseName);
     }
 
     /// <summary>
-    /// Moves a downloaded payload into the addon directory: the single VPK or GMA it consists of
-    /// stays a file, anything else becomes the content folder.
+    /// The payload's name without extension: the workshop title plus the version it belongs to.
+    /// The timestamp is the item's <c>time_updated</c>, not the download time, so a re-download of
+    /// the same version keeps its name.
     /// </summary>
-    private static (string? FileName, string? DirectoryName) InstallPayload(string contentPath, string dirPath)
+    private static string GetPayloadBaseName(string title, ulong timeUpdated)
+    {
+        string name = SanitizeName(title, out _);
+        string suffix = $"-time_updated-{timeUpdated}";
+        int maxTitleLength = MaxPayloadBaseNameLength - suffix.Length;
+        if (name.Length > maxTitleLength)
+        {
+            name = name[..maxTitleLength];
+            if (name.Length > 0 && char.IsHighSurrogate(name[^1]))
+            {
+                name = name[..^1];
+            }
+            name = name.TrimEnd(' ', '.');
+            if (name.Length == 0)
+            {
+                name = "UNNAMED";
+            }
+        }
+        return name + suffix;
+    }
+
+    /// <summary>
+    /// Moves a downloaded payload into the addon directory under the item's title and version:
+    /// a single VPK or GMA stays a file, a multi-part VPK keeps its <c>_dir</c> directory file and
+    /// numbered data chunks, and anything else becomes a folder of loose files.
+    /// </summary>
+    private static (string? FileName, string? DirectoryName) InstallPayload(
+        string contentPath, string dirPath, string payloadBaseName)
     {
         string[] rootFiles = Directory.EnumerateFiles(contentPath).ToArray();
+
+        // A multi-part VPK arrives as a directory file plus its data chunks. The chunk count can't
+        // tell it apart from loose files, so the directory file itself is the marker.
+        string? directoryVpk = null;
+        foreach (string rootFile in rootFiles)
+        {
+            if (VpkUtils.TryGetDirectoryVpkStem(rootFile, out _))
+            {
+                directoryVpk = rootFile;
+                break;
+            }
+        }
+        if (directoryVpk is not null)
+        {
+            // Enumerate the chunks before the directory file moves: they are located by its stem.
+            var chunks = new List<(string Path, string Index)>(VpkUtils.EnumerateVpkDataChunks(directoryVpk));
+            string directoryVpkName = payloadBaseName + "_dir.vpk";
+            foreach (var (chunkPath, index) in chunks)
+            {
+                File.Move(chunkPath, Path.Join(dirPath, $"{payloadBaseName}_{index}.vpk"), overwrite: true);
+            }
+            File.Move(directoryVpk, Path.Join(dirPath, directoryVpkName), overwrite: true);
+            if (rootFiles.Length != chunks.Count + 1)
+            {
+                Log.Warning("The workshop payload {Path} contains files besides its multi-part VPK; they are ignored.",
+                    contentPath);
+            }
+            return (directoryVpkName, null);
+        }
+
         if (rootFiles.Length == 1)
         {
             string rootFile = rootFiles[0];
@@ -1095,38 +1189,27 @@ public class WorkshopVpkAddon : VpkAddon
                 || extension.Equals(".vpk", StringComparison.OrdinalIgnoreCase)
                 || extension.Equals(".gma", StringComparison.OrdinalIgnoreCase))
             {
-                string fileName = isLegacy
-                    ? "addon.gma"
-                    : FileSystemUtils.SanitizeFileName(Path.GetFileName(rootFile));
-                if (fileName.Length == 0)
-                {
-                    fileName = "UNNAMED" + extension;
-                }
-                fileName = FileSystemUtils.GetUniqueFileName(fileName, dirPath);
+                string fileName = isLegacy ? payloadBaseName + ".gma" : payloadBaseName + extension;
                 string payloadPath = Path.Join(dirPath, fileName);
-                File.Move(rootFile, payloadPath);
+                File.Move(rootFile, payloadPath, overwrite: true);
                 if (isLegacy && !LzmaUtils.IsLzmaAloneFile(payloadPath))
                 {
                     FileSystemUtils.Delete(payloadPath);
                     throw new InvalidDataException($"The legacy payload {Path.GetFileName(rootFile)} is not a valid LZMA stream.");
                 }
-
-                // A previous version of the item may have been a folder.
-                DeleteContentDirectory(dirPath);
                 return (NormalizePayloadFile(dirPath, fileName), null);
             }
         }
 
         // The engine mounts a folder of loose files from custom/ exactly like a VPK, so the files
         // are moved as they are. Packing them would need the whole item in memory.
-        string contentDirectoryName = ContentDirectoryName;
-        string targetPath = Path.Join(dirPath, contentDirectoryName);
+        string targetPath = Path.Join(dirPath, payloadBaseName);
         if (FileSystemUtils.Exists(targetPath))
         {
             FileSystemUtils.Delete(targetPath);
         }
         MoveDirectory(contentPath, targetPath);
-        return (null, contentDirectoryName);
+        return (null, payloadBaseName);
     }
 
     /// <summary>
@@ -1143,14 +1226,25 @@ public class WorkshopVpkAddon : VpkAddon
         {
             return fileName;
         }
+        // A multi-part VPK's directory file is named by its role, not by its content: renaming it
+        // would orphan its chunks. An unreadable one has to download again instead.
+        if (VpkUtils.TryGetDirectoryVpkStem(fileName, out _))
+        {
+            return fileName;
+        }
         if (!LzmaUtils.IsLzmaAloneFile(filePath))
         {
             if (fileName.EndsWith(".gma", StringComparison.OrdinalIgnoreCase) || !GmaUtils.TryReadFileTable(filePath, out _))
             {
                 return fileName;
             }
-            string gmaName = FileSystemUtils.GetUniqueFileName(Path.ChangeExtension(fileName, ".gma"), dirPath);
-            File.Move(filePath, Path.Join(dirPath, gmaName));
+            string gmaName = Path.ChangeExtension(fileName, ".gma");
+            string gmaPath = Path.Join(dirPath, gmaName);
+            if (!IsSameFilePath(filePath, gmaPath))
+            {
+                FileSystemUtils.Delete(gmaPath);
+                File.Move(filePath, gmaPath);
+            }
             return gmaName;
         }
 
@@ -1170,10 +1264,11 @@ public class WorkshopVpkAddon : VpkAddon
             FileSystemUtils.Delete(filePath);
             throw new InvalidDataException($"The legacy payload {fileName} does not decompress to a VPK or GMA archive.");
         }
+        string targetName = Path.GetFileNameWithoutExtension(fileName) + targetExtension;
+        string targetPath = Path.Join(dirPath, targetName);
+        FileSystemUtils.Delete(targetPath);
         FileSystemUtils.Delete(filePath);
-        string targetName = FileSystemUtils.GetUniqueFileName(
-            Path.GetFileNameWithoutExtension(fileName) + targetExtension, dirPath);
-        File.Move(tempPath, Path.Join(dirPath, targetName));
+        File.Move(tempPath, targetPath);
         return targetName;
     }
 
@@ -1184,6 +1279,10 @@ public class WorkshopVpkAddon : VpkAddon
     {
         if (metaInfo.CurrentFile is { Length: > 0 } currentFile)
         {
+            if (!IsSimplePayloadName(currentFile))
+            {
+                return false;
+            }
             // A single-file payload always carries its extension; a record without one is stale,
             // and the engine could not mount such a file either.
             string filePath = Path.Join(dirPath, currentFile);
@@ -1199,25 +1298,253 @@ public class WorkshopVpkAddon : VpkAddon
         }
         if (metaInfo.CurrentDirectory is { Length: > 0 } currentDirectory)
         {
-            return Directory.Exists(Path.Join(dirPath, currentDirectory));
+            return IsSimplePayloadName(currentDirectory)
+                && Directory.Exists(Path.Join(dirPath, currentDirectory));
         }
         return false;
     }
 
-    private static void DeleteContentDirectory(string dirPath)
+    /// <summary>
+    /// Moves the old multi-part VPK the meta info points at, except the current one, into a folder
+    /// named after the set. A single-file payload and a loose-file folder stay where they are:
+    /// only a multi-part VPK would otherwise leave several VPK files in the addon directory.
+    /// </summary>
+    private static void CleanUpOldPayload(string dirPath, WorkshopVpkMetaInfo? metaInfo, string? keepPath = null)
     {
-        string contentPath = Path.Join(dirPath, ContentDirectoryName);
+        var keepComparer = OperatingSystem.IsWindows()
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal;
+        var keepPaths = new HashSet<string>(keepComparer);
+        if (keepPath is not null)
+        {
+            string fullKeepPath = Path.GetFullPath(keepPath);
+            keepPaths.Add(fullKeepPath);
+            if (VpkUtils.TryGetDirectoryVpkStem(fullKeepPath, out _))
+            {
+                foreach (var (chunkPath, _) in VpkUtils.EnumerateVpkDataChunks(fullKeepPath))
+                {
+                    keepPaths.Add(Path.GetFullPath(chunkPath));
+                }
+            }
+        }
+
+        if (metaInfo?.CurrentFile is { Length: > 0 } currentFile && IsSimplePayloadName(currentFile))
+        {
+            string filePath = Path.Join(dirPath, currentFile);
+            if (VpkUtils.TryGetDirectoryVpkStem(filePath, out _))
+            {
+                ArchiveMultiPartPayload(dirPath, filePath, keepPaths);
+            }
+        }
+
+        ArchiveLooseMultiPartPayloads(dirPath, keepPaths);
+    }
+
+    /// <summary>
+    /// Moves every old multi-part VPK set left in the addon directory, except the current one, into
+    /// a folder named after its stem. Single files and loose-file folders are left alone.
+    /// </summary>
+    private static void ArchiveLooseMultiPartPayloads(string dirPath, HashSet<string> keepPaths)
+    {
+        string[] vpkFiles = Directory.GetFiles(dirPath, "*.vpk");
+        foreach (string vpkFile in vpkFiles)
+        {
+            if (!VpkUtils.TryGetDirectoryVpkStem(vpkFile, out _))
+            {
+                continue;
+            }
+            if (keepPaths.Contains(Path.GetFullPath(vpkFile)))
+            {
+                continue;
+            }
+            ArchiveMultiPartPayload(dirPath, vpkFile, keepPaths);
+        }
+    }
+
+    /// <summary>
+    /// Moves a multi-part VPK's directory file and data chunks into a folder named after the set.
+    /// An existing folder for the same version is reused, so a failed or repeated archive merges
+    /// instead of piling up copies.
+    /// </summary>
+    private static void ArchiveMultiPartPayload(string dirPath, string directoryVpkPath, HashSet<string> keepPaths)
+    {
+        if (!VpkUtils.TryGetDirectoryVpkStem(directoryVpkPath, out var stem))
+        {
+            return;
+        }
+        if (keepPaths.Contains(Path.GetFullPath(directoryVpkPath)))
+        {
+            return;
+        }
+
+        var files = new List<string> { directoryVpkPath };
+        foreach (var (chunkPath, _) in VpkUtils.EnumerateVpkDataChunks(directoryVpkPath))
+        {
+            files.Add(chunkPath);
+        }
+
+        string archivePath = GetArchiveDirectoryPath(dirPath, stem, keepPaths);
         try
         {
-            if (Directory.Exists(contentPath))
+            Directory.CreateDirectory(archivePath);
+            foreach (string file in files)
             {
-                FileSystemUtils.Delete(contentPath);
+                if (keepPaths.Contains(Path.GetFullPath(file)))
+                {
+                    continue;
+                }
+                string targetPath = Path.Join(archivePath, Path.GetFileName(file));
+                if (IsSameFilePath(file, targetPath))
+                {
+                    continue;
+                }
+                FileSystemUtils.Delete(targetPath);
+                File.Move(file, targetPath);
             }
         }
         catch (Exception ex)
         {
-            Log.Warning(ex, "Exception occurred during deleting the content directory: {Path}", contentPath);
+            Log.Warning(ex, "Exception occurred during archiving the old multi-part VPK {Path}.", directoryVpkPath);
         }
+    }
+
+    private static string GetArchiveDirectoryPath(string dirPath, string stem, HashSet<string> keepPaths)
+    {
+        string candidate = Path.Join(dirPath, stem);
+        // The stem can belong to the current payload after a shape switch, and a file of that
+        // name can't become a folder; both cases need a free sibling.
+        if (keepPaths.Contains(Path.GetFullPath(candidate)) || File.Exists(candidate))
+        {
+            int i = 1;
+            while (true)
+            {
+                string name = $"{stem}({i})";
+                string path = Path.Join(dirPath, name);
+                // An existing directory is an archive of this version and is merged into; only a
+                // file or the current payload forces another suffix.
+                if (!keepPaths.Contains(Path.GetFullPath(path)) && !File.Exists(path))
+                {
+                    return path;
+                }
+                checked
+                {
+                    i++;
+                }
+            }
+        }
+        return candidate;
+    }
+
+    /// <summary>
+    /// Whether a name recorded in the meta info is a plain file or folder name inside the addon
+    /// directory. The meta file is user-editable, and the name drives deletion and renaming, so a
+    /// separator or a parent reference must not pass.
+    /// </summary>
+    private static bool IsSimplePayloadName(string name)
+    {
+        if (name.Length == 0 || name == "." || name == "..")
+        {
+            return false;
+        }
+        if (name.Equals(MetaInfoFileName, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+        if (name.IndexOf('/') >= 0 || name.IndexOf('\\') >= 0)
+        {
+            return false;
+        }
+        return name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+    }
+
+    private static bool IsPayloadNamedAs(WorkshopVpkMetaInfo metaInfo, string baseName)
+    {
+        if (metaInfo.CurrentFile is { Length: > 0 } currentFile)
+        {
+            if (!IsSimplePayloadName(currentFile))
+            {
+                return false;
+            }
+            if (VpkUtils.TryGetDirectoryVpkStem(currentFile, out _))
+            {
+                return currentFile.Equals(baseName + "_dir.vpk", StringComparison.OrdinalIgnoreCase);
+            }
+            return currentFile.Equals(baseName + Path.GetExtension(currentFile), StringComparison.OrdinalIgnoreCase);
+        }
+        if (metaInfo.CurrentDirectory is { Length: > 0 } currentDirectory)
+        {
+            return IsSimplePayloadName(currentDirectory)
+                && currentDirectory.Equals(baseName, StringComparison.OrdinalIgnoreCase);
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// Renames the payload the meta info points at to the unified name, keeping its shape: a file
+    /// keeps its extension, and a multi-part VPK keeps its directory file plus numbered chunks.
+    /// </summary>
+    private static (string? FileName, string? DirectoryName) RenamePayloadToBase(
+        string dirPath, WorkshopVpkMetaInfo metaInfo, string baseName)
+    {
+        if (metaInfo.CurrentFile is { Length: > 0 } currentFile && IsSimplePayloadName(currentFile))
+        {
+            string currentPath = Path.Join(dirPath, currentFile);
+            if (VpkUtils.TryGetDirectoryVpkStem(currentPath, out _))
+            {
+                var chunks = new List<(string Path, string Index)>(VpkUtils.EnumerateVpkDataChunks(currentPath));
+                string newDirectoryName = baseName + "_dir.vpk";
+                string newDirectoryPath = Path.Join(dirPath, newDirectoryName);
+                foreach (var (chunkPath, index) in chunks)
+                {
+                    string chunkTarget = Path.Join(dirPath, $"{baseName}_{index}.vpk");
+                    if (!IsSameFilePath(chunkPath, chunkTarget))
+                    {
+                        FileSystemUtils.Delete(chunkTarget);
+                        File.Move(chunkPath, chunkTarget);
+                    }
+                }
+                if (!IsSameFilePath(currentPath, newDirectoryPath))
+                {
+                    FileSystemUtils.Delete(newDirectoryPath);
+                    File.Move(currentPath, newDirectoryPath);
+                }
+                return (newDirectoryName, null);
+            }
+            else
+            {
+                string newFileName = baseName + Path.GetExtension(currentFile);
+                string newFilePath = Path.Join(dirPath, newFileName);
+                if (!IsSameFilePath(currentPath, newFilePath))
+                {
+                    FileSystemUtils.Delete(newFilePath);
+                    File.Move(currentPath, newFilePath);
+                }
+                return (newFileName, null);
+            }
+        }
+        if (metaInfo.CurrentDirectory is { Length: > 0 } currentDirectory && IsSimplePayloadName(currentDirectory))
+        {
+            string currentPath = Path.Join(dirPath, currentDirectory);
+            string newPath = Path.Join(dirPath, baseName);
+            if (!IsSameFilePath(currentPath, newPath))
+            {
+                FileSystemUtils.Delete(newPath);
+                MoveDirectory(currentPath, newPath);
+            }
+            return (null, baseName);
+        }
+        return (metaInfo.CurrentFile, metaInfo.CurrentDirectory);
+    }
+
+    private static bool IsSameFilePath(string path1, string path2)
+    {
+        var comparison = OperatingSystem.IsWindows()
+            ? StringComparison.OrdinalIgnoreCase
+            : StringComparison.Ordinal;
+        return string.Equals(
+            FileSystemUtils.NormalizePath(Path.GetFullPath(path1)),
+            FileSystemUtils.NormalizePath(Path.GetFullPath(path2)),
+            comparison);
     }
 
     /// <summary>
