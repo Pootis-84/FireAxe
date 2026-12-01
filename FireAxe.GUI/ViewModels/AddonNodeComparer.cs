@@ -6,15 +6,22 @@ namespace FireAxe.ViewModels;
 
 public class AddonNodeComparer : IComparer<AddonNode>
 {
-    public AddonNodeComparer(AddonNodeSortMethod sortMethod, bool isAscendingOrder)
+    public AddonNodeComparer(AddonNodeSortMethod sortMethod, bool isAscendingOrder, bool isGroupFirstEnabled)
     {
         SortMethod = sortMethod;
         IsAscendingOrder = isAscendingOrder;
+        IsGroupFirstEnabled = isGroupFirstEnabled;
     }
 
     public AddonNodeSortMethod SortMethod { get; }
 
     public bool IsAscendingOrder { get; }
+
+    /// <summary>
+    /// Groups (directories) are kept before addons regardless of the order direction, so the
+    /// group blocks stay at the top when the list is sorted descending.
+    /// </summary>
+    public bool IsGroupFirstEnabled { get; }
 
     public int Compare(AddonNode? x, AddonNode? y)
     {
@@ -29,6 +36,15 @@ public class AddonNodeComparer : IComparer<AddonNode>
         if (x == null && y != null)
         {
             return -1;
+        }
+
+        if (IsGroupFirstEnabled)
+        {
+            int groupResult = (x is AddonGroup ? 0 : 1).CompareTo(y is AddonGroup ? 0 : 1);
+            if (groupResult != 0)
+            {
+                return groupResult;
+            }
         }
 
         int result = SortMethod switch

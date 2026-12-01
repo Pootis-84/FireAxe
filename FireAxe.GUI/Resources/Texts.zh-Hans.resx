@@ -1111,6 +1111,9 @@
   <data name="IgnoreHalfLife2FilesForAddonConflicts" xml:space="preserve">
     <value>模组冲突忽略半条命2文件</value>
   </data>
+  <data name="IsAddonGroupFirstEnabled" xml:space="preserve">
+    <value>组（目录）始终排在模组前面</value>
+  </data>
   <data name="CustomizeAddonConflictIgnoringFilesNote" xml:space="preserve">
     <value>你可以在此目录中自定义模组冲突忽略文件：
 {0}</value>

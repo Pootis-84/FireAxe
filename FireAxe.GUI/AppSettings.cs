@@ -45,6 +45,7 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
 
     private AddonNodeSortMethod _addonNodeSortMethod = AddonNodeSortMethod.None;
     private bool _isAddonNodeAscendingOrder = true;
+    private bool _isAddonGroupFirstEnabled = true;
     private AddonNodeListItemViewKind _addonNodeListItemViewKind = AddonNodeListItemViewKind.MediumTile;
     private string? _lastOpenDirectory = null;
     private string? _language = null;
@@ -166,6 +167,19 @@ public sealed class AppSettings : ObservableObject, ISaveable, IDisposable
         set
         {
             if (NotifyAndSetIfChanged(ref _isAddonNodeAscendingOrder, value))
+            {
+                RequestSave = true;
+            }
+        }
+    }
+
+    [JsonProperty]
+    public bool IsAddonGroupFirstEnabled
+    {
+        get => _isAddonGroupFirstEnabled;
+        set
+        {
+            if (NotifyAndSetIfChanged(ref _isAddonGroupFirstEnabled, value))
             {
                 RequestSave = true;
             }

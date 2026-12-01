@@ -1111,6 +1111,9 @@
   <data name="IgnoreHalfLife2FilesForAddonConflicts" xml:space="preserve">
     <value>Ignore Half Life 2 files for addon conflicts</value>
   </data>
+  <data name="IsAddonGroupFirstEnabled" xml:space="preserve">
+    <value>Always sort groups (directories) before addons</value>
+  </data>
   <data name="CustomizeAddonConflictIgnoringFilesNote" xml:space="preserve">
     <value>You can customize the addon conflict ignoring files in this directory: 
 {0}</value>

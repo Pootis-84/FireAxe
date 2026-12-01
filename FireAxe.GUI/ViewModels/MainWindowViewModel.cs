@@ -295,12 +295,16 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
                 explorerViewModel.DisposeWith(disposables);
                 explorerViewModel.SortMethod = _appSettings.AddonNodeSortMethod;
                 explorerViewModel.IsAscendingOrder = _appSettings.IsAddonNodeAscendingOrder;
+                explorerViewModel.IsGroupFirstEnabled = _appSettings.IsAddonGroupFirstEnabled;
                 explorerViewModel.ListItemViewKind = _appSettings.AddonNodeListItemViewKind;
                 explorerViewModel.WhenAnyValue(x => x.SortMethod)
                     .BindTo(_appSettings, x => x.AddonNodeSortMethod)
                     .DisposeWith(disposables);
                 explorerViewModel.WhenAnyValue(x => x.IsAscendingOrder)
                     .BindTo(_appSettings, x => x.IsAddonNodeAscendingOrder)
+                    .DisposeWith(disposables);
+                explorerViewModel.WhenAnyValue(x => x.IsGroupFirstEnabled)
+                    .BindTo(_appSettings, x => x.IsAddonGroupFirstEnabled)
                     .DisposeWith(disposables);
                 explorerViewModel.WhenAnyValue(x => x.ListItemViewKind)
                     .BindTo(_appSettings, x => x.AddonNodeListItemViewKind)
@@ -310,6 +314,9 @@ public sealed class MainWindowViewModel : ViewModelBase, IActivatableViewModel, 
                     .DisposeWith(disposables);
                 _appSettings.WhenAnyValue(x => x.IsAddonNodeAscendingOrder)
                     .BindTo(explorerViewModel, x => x.IsAscendingOrder)
+                    .DisposeWith(disposables);
+                _appSettings.WhenAnyValue(x => x.IsAddonGroupFirstEnabled)
+                    .BindTo(explorerViewModel, x => x.IsGroupFirstEnabled)
                     .DisposeWith(disposables);
                 _appSettings.WhenAnyValue(x => x.AddonNodeListItemViewKind)
                     .BindTo(explorerViewModel, x => x.ListItemViewKind)

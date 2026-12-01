@@ -1766,6 +1766,15 @@ namespace FireAxe.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to Always sort groups (directories) before addons.
+        /// </summary>
+        public static string IsAddonGroupFirstEnabled {
+            get {
+                return ResourceManager.GetString("IsAddonGroupFirstEnabled", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Image Path: .
         /// </summary>
         public static string ImagePathColon {

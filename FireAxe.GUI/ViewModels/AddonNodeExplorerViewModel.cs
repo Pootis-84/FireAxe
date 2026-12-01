@@ -93,6 +93,7 @@ public class AddonNodeExplorerViewModel : ViewModelBase, IActivatableViewModel, 
 
     private AddonNodeSortMethod _sortMethod = AddonNodeSortMethod.None;
     private bool _isAscendingOrder = true;
+    private bool _isGroupFirstEnabled = true;
 
     private AddonNodeListItemViewKind _listItemViewKind = AddonNodeListItemViewKind.MediumTile;
     private readonly ObservableAsPropertyHelper<bool> _isGridView;
@@ -337,7 +338,7 @@ public class AddonNodeExplorerViewModel : ViewModelBase, IActivatableViewModel, 
                     RefreshCurrentNodes();
                 }
             });
-        this.WhenAnyValue(x => x.CurrentGroup, x => x.SortMethod, x => x.IsAscendingOrder, x => x.SearchOptions)
+        this.WhenAnyValue(x => x.CurrentGroup, x => x.SortMethod, x => x.IsAscendingOrder, x => x.IsGroupFirstEnabled, x => x.SearchOptions)
             .Skip(1)
             .Subscribe(_ => RefreshCurrentNodes());
 
@@ -411,6 +412,12 @@ public class AddonNodeExplorerViewModel : ViewModelBase, IActivatableViewModel, 
     {
         get => _isAscendingOrder;
         set => this.RaiseAndSetIfChanged(ref _isAscendingOrder, value);
+    }
+
+    public bool IsGroupFirstEnabled
+    {
+        get => _isGroupFirstEnabled;
+        set => this.RaiseAndSetIfChanged(ref _isGroupFirstEnabled, value);
     }
 
     public ReadOnlyObservableCollection<MovingNodeViewModel> MovingNodeViewModels => _movingNodeViewModels;
@@ -752,9 +759,11 @@ public class AddonNodeExplorerViewModel : ViewModelBase, IActivatableViewModel, 
         var rawNodes = Search(CurrentGroup?.Children ?? AddonRoot.Nodes);
         var nodesObservableChangeSet = rawNodes.ToObservableChangeSet();
         var sortMethod = SortMethod;
-        if (sortMethod is not AddonNodeSortMethod.None)
+        var isGroupFirstEnabled = IsGroupFirstEnabled;
+        if (sortMethod is not AddonNodeSortMethod.None || isGroupFirstEnabled)
         {
-            nodesObservableChangeSet = nodesObservableChangeSet.Sort(new AddonNodeComparer(sortMethod, IsAscendingOrder));
+            nodesObservableChangeSet = nodesObservableChangeSet.Sort(
+                new AddonNodeComparer(sortMethod, IsAscendingOrder, isGroupFirstEnabled));
         }
         nodesObservableChangeSet.Bind(out ReadOnlyObservableCollection<AddonNode> nodes)
             .Subscribe()
