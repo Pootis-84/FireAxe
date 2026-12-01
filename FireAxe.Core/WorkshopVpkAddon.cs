@@ -940,17 +940,19 @@ public class WorkshopVpkAddon : VpkAddon
 
                     // Steam serves a few workshop items over a direct URL whose payload type the
                     // title-based file name can't know in advance: a Garry's Mod item is a GMA
-                    // archive, not a VPK. Give the file the extension the rest of the pipeline
-                    // dispatches on.
-                    if (downloadedFileName is { } payloadName && payloadName.EndsWith(".vpk", StringComparison.OrdinalIgnoreCase))
+                    // archive, not a VPK, and a legacy one is that archive LZMA-compressed. Give
+                    // the file the extension the rest of the pipeline dispatches on.
+                    if (downloadedFileName is { } payloadName)
                     {
-                        string payloadPath = Path.Join(dirPath, payloadName);
-                        if (!VpkUtils.IsVpkFile(payloadPath) && GmaUtils.TryReadFileTable(payloadPath, out _))
+                        try
                         {
-                            string gmaName = FileSystemUtils.GetUniqueFileName(
-                                Path.ChangeExtension(payloadName, ".gma"), dirPath);
-                            File.Move(payloadPath, Path.Join(dirPath, gmaName));
-                            downloadedFileName = gmaName;
+                            downloadedFileName = NormalizePayloadFile(dirPath, payloadName);
+                        }
+                        catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException)
+                        {
+                            Log.Error(ex, "Exception occurred during normalizing the payload of the workshop item {PublishedFileId}.", publishedFileId);
+                            downloadedFileName = null;
+                            downloadException = ex;
                         }
                     }
 
@@ -1086,38 +1088,32 @@ public class WorkshopVpkAddon : VpkAddon
         {
             string rootFile = rootFiles[0];
             string extension = Path.GetExtension(rootFile);
-            if (extension.Equals(".vpk", StringComparison.OrdinalIgnoreCase) || extension.Equals(".gma", StringComparison.OrdinalIgnoreCase))
+            // A legacy workshop item arrives as a single LZMA-compressed archive carrying no real
+            // extension: Steam itself decompresses it, SteamCMD does not.
+            bool isLegacy = Path.GetFileName(rootFile).EndsWith("_legacy.bin", StringComparison.OrdinalIgnoreCase);
+            if (isLegacy
+                || extension.Equals(".vpk", StringComparison.OrdinalIgnoreCase)
+                || extension.Equals(".gma", StringComparison.OrdinalIgnoreCase))
             {
-                string fileName = FileSystemUtils.SanitizeFileName(Path.GetFileName(rootFile));
+                string fileName = isLegacy
+                    ? "addon.gma"
+                    : FileSystemUtils.SanitizeFileName(Path.GetFileName(rootFile));
                 if (fileName.Length == 0)
                 {
                     fileName = "UNNAMED" + extension;
                 }
                 fileName = FileSystemUtils.GetUniqueFileName(fileName, dirPath);
-                File.Move(rootFile, Path.Join(dirPath, fileName));
+                string payloadPath = Path.Join(dirPath, fileName);
+                File.Move(rootFile, payloadPath);
+                if (isLegacy && !LzmaUtils.IsLzmaAloneFile(payloadPath))
+                {
+                    FileSystemUtils.Delete(payloadPath);
+                    throw new InvalidDataException($"The legacy payload {Path.GetFileName(rootFile)} is not a valid LZMA stream.");
+                }
 
                 // A previous version of the item may have been a folder.
                 DeleteContentDirectory(dirPath);
-                return (fileName, null);
-            }
-
-            // A legacy workshop item arrives through SteamCMD as a single LZMA-compressed GMA
-            // carrying no real extension: Steam itself decompresses it, SteamCMD does not.
-            if (Path.GetFileName(rootFile).EndsWith("_legacy.bin", StringComparison.OrdinalIgnoreCase))
-            {
-                string fileName = FileSystemUtils.GetUniqueFileName("addon.gma", dirPath);
-                string gmaPath = Path.Join(dirPath, fileName);
-                if (!LzmaUtils.TryDecompressFile(rootFile, gmaPath))
-                {
-                    throw new InvalidDataException($"The legacy payload {Path.GetFileName(rootFile)} is not a valid LZMA stream.");
-                }
-                if (!GmaUtils.TryReadFileTable(gmaPath, out _))
-                {
-                    FileSystemUtils.Delete(gmaPath);
-                    throw new InvalidDataException($"The decompressed legacy payload is not a GMA archive.");
-                }
-                DeleteContentDirectory(dirPath);
-                return (fileName, null);
+                return (NormalizePayloadFile(dirPath, fileName), null);
             }
         }
 
@@ -1134,6 +1130,54 @@ public class WorkshopVpkAddon : VpkAddon
     }
 
     /// <summary>
+    /// Gives a downloaded payload file the extension the rest of the pipeline dispatches on: a VPK
+    /// stays one, a GMA archive becomes <c>.gma</c>, and a legacy item's payload — the archive
+    /// Steam serves LZMA-compressed and decompresses on its own — is decompressed into one.
+    /// Returns the payload's file name afterwards.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The legacy payload does not decompress to an archive.</exception>
+    private static string NormalizePayloadFile(string dirPath, string fileName)
+    {
+        string filePath = Path.Join(dirPath, fileName);
+        if (fileName.EndsWith(".vpk", StringComparison.OrdinalIgnoreCase) && VpkUtils.IsVpkFile(filePath))
+        {
+            return fileName;
+        }
+        if (!LzmaUtils.IsLzmaAloneFile(filePath))
+        {
+            if (fileName.EndsWith(".gma", StringComparison.OrdinalIgnoreCase) || !GmaUtils.TryReadFileTable(filePath, out _))
+            {
+                return fileName;
+            }
+            string gmaName = FileSystemUtils.GetUniqueFileName(Path.ChangeExtension(fileName, ".gma"), dirPath);
+            File.Move(filePath, Path.Join(dirPath, gmaName));
+            return gmaName;
+        }
+
+        // The decompressed archive is written next to the compressed payload, which keeps its own
+        // name until the stream is read: a legacy payload is installed under a .gma name already.
+        string tempPath = Path.Join(dirPath, fileName + ".tmp");
+        string? targetExtension = null;
+        if (LzmaUtils.TryDecompressFile(filePath, tempPath))
+        {
+            targetExtension = VpkUtils.IsVpkFile(tempPath) ? ".vpk"
+                : GmaUtils.TryReadFileTable(tempPath, out _) ? ".gma"
+                : null;
+        }
+        if (targetExtension is null)
+        {
+            FileSystemUtils.Delete(tempPath);
+            FileSystemUtils.Delete(filePath);
+            throw new InvalidDataException($"The legacy payload {fileName} does not decompress to a VPK or GMA archive.");
+        }
+        FileSystemUtils.Delete(filePath);
+        string targetName = FileSystemUtils.GetUniqueFileName(
+            Path.GetFileNameWithoutExtension(fileName) + targetExtension, dirPath);
+        File.Move(tempPath, Path.Join(dirPath, targetName));
+        return targetName;
+    }
+
+    /// <summary>
     /// True when the payload the meta info points at is on disk, in the shape it describes.
     /// </summary>
     private static bool IsPayloadPresent(string dirPath, WorkshopVpkMetaInfo metaInfo)
@@ -1142,9 +1186,16 @@ public class WorkshopVpkAddon : VpkAddon
         {
             // A single-file payload always carries its extension; a record without one is stale,
             // and the engine could not mount such a file either.
-            return (currentFile.EndsWith(".vpk", StringComparison.OrdinalIgnoreCase)
-                || currentFile.EndsWith(".gma", StringComparison.OrdinalIgnoreCase))
-                && File.Exists(Path.Join(dirPath, currentFile));
+            string filePath = Path.Join(dirPath, currentFile);
+            if (currentFile.EndsWith(".gma", StringComparison.OrdinalIgnoreCase))
+            {
+                return File.Exists(filePath);
+            }
+            // A name ending in .vpk is not proof: an earlier version recorded a Garry's Mod item's
+            // GMA or its LZMA-compressed legacy payload under such a name, and no engine mounts
+            // those, so the item has to download again.
+            return currentFile.EndsWith(".vpk", StringComparison.OrdinalIgnoreCase)
+                && VpkUtils.IsVpkFile(filePath);
         }
         if (metaInfo.CurrentDirectory is { Length: > 0 } currentDirectory)
         {
