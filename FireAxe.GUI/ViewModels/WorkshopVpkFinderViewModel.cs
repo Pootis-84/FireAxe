@@ -240,13 +240,32 @@ public class WorkshopVpkFinderViewModel : ViewModelBase, IActivatableViewModel, 
         {
             if (Directory.Exists(path))
             {
-                foreach (string file in Directory.EnumerateFiles(path, "*.vpk", SearchOption.AllDirectories))
+                var addonRoot = _mainWindowViewModel.AddonRoot;
+                if (addonRoot is { Game.PublishMode: AddonPublishMode.GmodAddons })
                 {
-                    string name = Path.GetFileNameWithoutExtension(file);
-                    if (PublishedFileUtils.TryParsePublishedFileId(name, out var id) && !ContainsPublishedFileId(id))
+                    // Garry's Mod's workshop content sits in per-item folders whose names are the
+                    // published file ids, and the payloads inside are GMA archives with arbitrary
+                    // names, so the item id comes from the folder.
+                    foreach (string directory in Directory.EnumerateDirectories(path))
                     {
-                        _stagedItems.Add(new StagedItem(id, this));
-                        count++;
+                        string name = Path.GetFileName(directory);
+                        if (PublishedFileUtils.TryParsePublishedFileId(name, out var id) && !ContainsPublishedFileId(id))
+                        {
+                            _stagedItems.Add(new StagedItem(id, this));
+                            count++;
+                        }
+                    }
+                }
+                else
+                {
+                    foreach (string file in Directory.EnumerateFiles(path, "*.vpk", SearchOption.AllDirectories))
+                    {
+                        string name = Path.GetFileNameWithoutExtension(file);
+                        if (PublishedFileUtils.TryParsePublishedFileId(name, out var id) && !ContainsPublishedFileId(id))
+                        {
+                            _stagedItems.Add(new StagedItem(id, this));
+                            count++;
+                        }
                     }
                 }
             }

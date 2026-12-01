@@ -633,6 +633,19 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
         }
     }
 
+    private class GmaImportItem : ImportItem<GmaAddon>
+    {
+        public GmaImportItem(string filePath, AddonGroup? group) : base(filePath, group)
+        {
+
+        }
+
+        protected override void OnCreate(GmaAddon addon)
+        {
+
+        }
+    }
+
     private class FolderAddonImportItem : ImportItem<FolderAddon>
     {
         public FolderAddonImportItem(string filePath, AddonGroup? group) : base(filePath, group)
@@ -815,6 +828,10 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
                 {
                     importItems.Add(new LocalVpkImportItem(filePath, fileFinder.GetOrCreateCurrentGroup()));
                 }
+                else if (fileExtension == ".gma")
+                {
+                    importItems.Add(new GmaImportItem(filePath, fileFinder.GetOrCreateCurrentGroup()));
+                }
             }
         }
 
@@ -846,6 +863,7 @@ public sealed class AddonRoot : ObservableObject, IAsyncDisposable, IAddonNodeCo
     public IAddonPublisher Publisher => Game.PublishMode switch
     {
         AddonPublishMode.AddonList => AddonListPublisher.Instance,
+        AddonPublishMode.GmodAddons => GmodAddonsPublisher.Instance,
         _ => CustomFolderPublisher.Instance,
     };
 

@@ -13,6 +13,7 @@
     <PackageReference Include="Downloader" Version="4.0.3">
       <PrivateAssets>compile;contentfiles;analyzers;build</PrivateAssets>
     </PackageReference>
+    <PackageReference Include="Faithlife.Lzma" Version="19.0.0" />
     <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageReference Include="Serilog" Version="4.3.0" />
     <PackageReference Include="ValveKeyValue" Version="0.20.0.417">

@@ -738,6 +738,12 @@
   <data name="VpkInfo" xml:space="preserve">
     <value>VPK信息</value>
   </data>
+  <data name="GmaInfo" xml:space="preserve">
+    <value>GMA信息</value>
+  </data>
+  <data name="GmaFileCountColon" xml:space="preserve">
+    <value>文件数：</value>
+  </data>
   <data name="Warning" xml:space="preserve">
     <value>警告</value>
   </data>
@@ -1192,6 +1198,9 @@
   </data>
   <data name="InvalidVpkFileProblemExplain" xml:space="preserve">
     <value>无效的VPK文件。</value>
+  </data>
+  <data name="InvalidGmaFileProblemExplain" xml:space="preserve">
+    <value>无效的GMA文件。</value>
   </data>
   <data name="ProcessFileCustomization" xml:space="preserve">
     <value>进程文件自定义</value>

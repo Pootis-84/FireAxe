@@ -27,10 +27,10 @@ FireAxe is an open-source GUI tool for managing addons of Source games. It has t
 ![Main Window and Download List Window](Images/MainWindowAndDownloadListWindow.png)
 ![VPK Conflict List Window](Images/VpkConflictListWindow.png)
 # Getting Started
-- Before starting, you need to have a directory where addons are stored. (NOTE: This directory is NOT "left4dead2/addons", "left4dead2/addons/workshop" or "<game>/custom"!)
+- Before starting, you need to have a directory where addons are stored. (NOTE: This directory is NOT "left4dead2/addons", "left4dead2/addons/workshop", "garrysmod/addons" or "<game>/custom"!)
 - Open FireAxe and click the menu item "File -> Open Directory" to open the directory that stores the addons of the game picked in the Game menu. A library always belongs to exactly one game.
 - Click the menu item "Game -> Manage..." to set, for every game, the directory that stores its addons and its install directory. A game appears in the Game menu once it has an addon directory; picking it there switches to it. Games FireAxe doesn't know yet can be added there too (name, game folder, executable, Steam app id).
-- If you have local VPK files, put them into the directory. Then click the menu item "File -> Import" to import them. A folder of loose files is imported as a folder addon; for every game except Left 4 Dead 2 it is mounted as a symbolic link in `<game>/custom`, and for Left 4 Dead 2 it can only be managed and exported, because `addonlist.txt` understands VPKs only.
+- If you have local VPK files, put them into the directory. Then click the menu item "File -> Import" to import them. A folder of loose files is imported as a folder addon; it is mounted as a symbolic link in `<game>/custom` (Garry's Mod: `garrysmod/addons`), and for Left 4 Dead 2 it can only be managed and exported, because `addonlist.txt` understands VPKs only. A `.gma` file is imported as a GMA addon and mounted by Garry's Mod only.
 - If you want workshop items, right click to open the context menu and click the menu item "New -> Workshop Addon". Then write the item id. FireAxe will download files you need automatically.
   - Steam gives no direct download url for the items of most games and serves them through SteamCMD only, some of them only to an account that owns the game: set the SteamCMD executable and, if needed, that account in Settings -> SteamCMD. SteamCMD logs in with the ticket cached on this computer, so log in to SteamCMD once yourself ("steamcmd +login <account>") and complete the Steam Guard verification; FireAxe never stores the password.
 - You can create some groups to organize addons.
@@ -38,7 +38,7 @@ FireAxe is an open-source GUI tool for managing addons of Source games. It has t
 - You can click the check button to keep the status up to date.
 
 # Supported Games
-Left 4 Dead 2 is mounted through `left4dead2/addons` and `addonlist.txt`; every other game is mounted by creating symbolic links directly inside `<game>/custom`, which the engine scans on startup. Supported: Half-Life 2 (and Deathmatch), Team Fortress 2, Portal, Portal 2, Counter-Strike: Source, Day of Defeat: Source. A game that isn't listed can be added in "Game -> Manage..." (the folder inside the install that holds `gameinfo.txt`, the executable, and the Steam app id).
+Left 4 Dead 2 is mounted through `left4dead2/addons` and `addonlist.txt`; Garry's Mod is mounted by creating symbolic links inside `garrysmod/addons` (its engine reads no VPKs, so folder addons are mounted as folder links and GMA addons as `.gma` links inside subdirectories, and a workshop item downloads as a `.gma` archive, including the LZMA-compressed `*_legacy.bin` some items ship as); every other game is mounted by creating symbolic links directly inside `<game>/custom`, which the engine scans on startup. Supported: Half-Life 2 (Deathmatch), Team Fortress 2, Portal, Portal 2, Counter-Strike: Source, Day of Defeat: Source. A game that isn't listed can be added in "Game -> Manage...".
 
 A library's game is stored in the `.addonroot` file. Opening a directory that already belongs to another game asks whether to open it as that game instead; a new library belongs to the current game. Switching games is done in the Game menu, which lists every game that has an addon directory.
 

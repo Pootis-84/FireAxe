@@ -164,8 +164,14 @@ public abstract class VpkAddon : AddonNode
     {
         base.OnPostCheck(taskSubmitter);
 
-        taskSubmitter(CheckVpkValidity());
+        taskSubmitter(CheckFileValidity());
     }
+
+    /// <summary>
+    /// Checks the payload file. Derived classes that carry several payload shapes dispatch on
+    /// the shape the item currently holds.
+    /// </summary>
+    protected virtual Task CheckFileValidity() => CheckVpkValidity();
 
     protected override long? GetFileSize()
     {

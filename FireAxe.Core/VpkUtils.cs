@@ -16,6 +16,30 @@ public static class VpkUtils
     private static readonly Regex s_vpkChunkFileNameRegex = new(@"^(?<stem>.+)_(?<index>\d{3})\.vpk$", RegexOptions.IgnoreCase);
 
     /// <summary>
+    /// Whether the file starts with the VPK magic. A name ending in .vpk is not proof by itself:
+    /// a Garry's Mod workshop item downloaded through a direct URL carries GMA bytes.
+    /// </summary>
+    public static bool IsVpkFile(string vpkFilePath)
+    {
+        ArgumentNullException.ThrowIfNull(vpkFilePath);
+
+        try
+        {
+            using var stream = File.OpenRead(vpkFilePath);
+            Span<byte> header = stackalloc byte[4];
+            if (stream.Read(header) != 4)
+            {
+                return false;
+            }
+            return System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(header) == 0x55AA1234;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Whether the file is a data chunk of a multi-part VPK: <c>X_NNN.vpk</c> next to
     /// <c>X_dir.vpk</c>. The engine reads such a chunk only through its directory VPK, so it is
     /// not an addon of its own and must not be imported or mounted separately.

@@ -104,6 +104,24 @@ namespace FireAxe.Resources {
                 return ResourceManager.GetString("GithubRepoLinkColon", resourceCulture);
             }
         }
+
+        /// <summary>
+        ///   Looks up a localized string similar to GMA Information.
+        /// </summary>
+        public static string GmaInfo {
+            get {
+                return ResourceManager.GetString("GmaInfo", resourceCulture);
+            }
+        }
+
+        /// <summary>
+        ///   Looks up a localized string similar to Files: .
+        /// </summary>
+        public static string GmaFileCountColon {
+            get {
+                return ResourceManager.GetString("GmaFileCountColon", resourceCulture);
+            }
+        }
         
         /// <summary>
         ///   Looks up a localized string similar to License: .
@@ -1980,7 +1998,16 @@ namespace FireAxe.Resources {
                 return ResourceManager.GetString("InvalidVpkFileProblemExplain", resourceCulture);
             }
         }
-        
+
+        /// <summary>
+        ///   Looks up a localized string similar to The GMA file is invalid..
+        /// </summary>
+        public static string InvalidGmaFileProblemExplain {
+            get {
+                return ResourceManager.GetString("InvalidGmaFileProblemExplain", resourceCulture);
+            }
+        }
+
         /// <summary>
         ///   Looks up a localized string similar to Enable parallel chunked download.
         /// </summary>

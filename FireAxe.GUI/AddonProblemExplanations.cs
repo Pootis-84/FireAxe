@@ -28,6 +28,7 @@ internal static class AddonProblemExplanations
         manager.Register<AddonDownloadFailedProblem>((problem, arg) => Texts.AddonDownloadFailedProblemExplain.FormatNoThrow(problem.Exception?.GetType().Name ?? "null", problem.FilePath, problem.Url, problem.Exception?.Message ?? ""));
         manager.Register<AddonInvalidRefSourceProblem>((problem, arg) => Texts.AddonInvalidRefSourceProblemExplain);
         manager.Register<InvalidVpkFileProblem>((problem, arg) => Texts.InvalidVpkFileProblemExplain);
+        manager.Register<InvalidGmaFileProblem>((problem, arg) => Texts.InvalidGmaFileProblemExplain);
         manager.Register<UnsupportedAddonProblem>((problem, arg) => Texts.UnsupportedAddonProblemExplain.FormatNoThrow(problem.Game.DisplayName));
     }
 }

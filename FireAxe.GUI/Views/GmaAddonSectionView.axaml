@@ -1,0 +1,53 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:vm="using:FireAxe.ViewModels"
+             xmlns:r="using:FireAxe.Resources"
+             mc:Ignorable="d" d:DesignWidth="400" d:DesignHeight="450"
+             x:Class="FireAxe.Views.GmaAddonSectionView"
+             x:DataType="vm:GmaAddonViewModel">
+  <StackPanel
+    Orientation="Vertical">
+    <TextBlock
+      Text="{x:Static r:Texts.GmaInfo}"
+      Classes="Heading1"/>
+
+    <DockPanel>
+      <SelectableTextBlock
+        DockPanel.Dock="Left"
+        Text="{x:Static r:Texts.TitleColon}"
+        Classes="PropertyName"/>
+      <SelectableTextBlock
+        Text="{Binding Info.Name}"
+        Classes="PropertyValue"/>
+    </DockPanel>
+
+    <DockPanel>
+      <SelectableTextBlock
+        DockPanel.Dock="Left"
+        Text="{x:Static r:Texts.AuthorColon}"
+        Classes="PropertyName"/>
+      <SelectableTextBlock
+        Text="{Binding Info.Author}"
+        Classes="PropertyValue"/>
+    </DockPanel>
+
+    <DockPanel>
+      <SelectableTextBlock
+        DockPanel.Dock="Left"
+        Text="{x:Static r:Texts.GmaFileCountColon}"
+        Classes="PropertyName"/>
+      <SelectableTextBlock
+        Text="{Binding Info.Entries.Count}"
+        Classes="PropertyValue"/>
+    </DockPanel>
+
+    <SelectableTextBlock
+      Text="{x:Static r:Texts.DescriptionColon}"
+      Classes="PropertyName"/>
+    <SelectableTextBlock
+      Text="{Binding Info.Description}"
+      TextWrapping="Wrap"/>
+  </StackPanel>
+</UserControl>

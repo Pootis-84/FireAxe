@@ -21,6 +21,15 @@ public enum AddonPublishMode
     /// sorts first wins and the link name carries an inverted priority.
     /// </summary>
     CustomFolder,
+
+    /// <summary>
+    /// Garry's Mod: links the enabled addons into <c>&lt;game&gt;/addons</c>. The engine mounts
+    /// every subfolder of that directory as a search path in alphabetical order, and a <c>.gma</c>
+    /// file inside a subfolder is mounted with it; a file is taken from the first matching search
+    /// path, so the entry that sorts first wins and the link name carries an inverted priority.
+    /// VPKs are not read by the Garry's Mod engine, so only folder addons are mountable.
+    /// </summary>
+    GmodAddons,
 }
 
 /// <summary>
@@ -80,6 +89,8 @@ public sealed class SourceGame
         new("portal2", "Portal 2", 620, "portal2", "Portal 2", "portal2.exe"),
         new("css", "Counter-Strike: Source", 240, "cstrike", "Counter-Strike Source", "hl2.exe"),
         new("dods", "Day of Defeat: Source", 30, "dod", "Day of Defeat Source", "hl2.exe"),
+        new("gmod", "Garry's Mod", 4000, "garrysmod", "GarrysMod", "gmod.exe",
+            publishMode: AddonPublishMode.GmodAddons),
     ];
 
     private static readonly Dictionary<string, SourceGame> s_idToGame =

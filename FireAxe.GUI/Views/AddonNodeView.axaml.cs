@@ -54,6 +54,13 @@ public partial class AddonNodeView : ReactiveUserControl<AddonNodeViewModel>
                                 });
                             }
                         }
+                        else if (viewModel is GmaAddonViewModel gmaAddonViewModel)
+                        {
+                            AddSectionView(new GmaAddonSectionView
+                            {
+                                ViewModel = gmaAddonViewModel
+                            });
+                        }
                     }
                 })
                 .DisposeWith(disposables);

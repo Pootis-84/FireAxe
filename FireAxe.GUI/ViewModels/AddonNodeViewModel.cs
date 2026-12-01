@@ -19,7 +19,7 @@ public class AddonNodeViewModel : AddonNodeSimpleViewModel
             .ToProperty(this, nameof(DependenciesViewModel), deferSubscription: true);
         // Every content addon takes part in the conflict check, whatever shape it has.
         _conflictingDetailsViewModel = this.WhenAnyValue(x => x.Addon)
-            .Select(addon => addon is VpkAddon or FolderAddon ? new AddonConflictingDetailsViewModel(addon) : null)
+            .Select(addon => addon is VpkAddon or GmaAddon or FolderAddon ? new AddonConflictingDetailsViewModel(addon) : null)
             .ToProperty(this, nameof(ConflictingDetailsViewModel), deferSubscription: true);
     }
 
@@ -83,6 +83,10 @@ public class AddonNodeViewModel : AddonNodeSimpleViewModel
         else if (addonNode is LocalVpkAddon localVpkAddon)
         {
             return new LocalVpkAddonViewModel(localVpkAddon);
+        }
+        else if (addonNode is GmaAddon gmaAddon)
+        {
+            return new GmaAddonViewModel(gmaAddon);
         }
         else if (addonNode is WorkshopVpkAddon workshopVpkAddon)
         {

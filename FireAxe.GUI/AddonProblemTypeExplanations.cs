@@ -18,6 +18,7 @@ public static class AddonProblemTypeExplanations
         new KeyValuePair<Type, string>(typeof(AddonCircularRefProblem), Texts.AddonCircularRefProblemExplain),
         new KeyValuePair<Type, string>(typeof(AddonDownloadFailedProblem), Texts.DownloadFailed),
         new KeyValuePair<Type, string>(typeof(InvalidVpkFileProblem), Texts.InvalidVpkFileProblemExplain),
+        new KeyValuePair<Type, string>(typeof(InvalidGmaFileProblem), Texts.InvalidGmaFileProblemExplain),
         // The type column has no arguments, so it must not use the explanation, whose {0} would
         // be shown literally.
         new KeyValuePair<Type, string>(typeof(UnsupportedAddonProblem), Texts.UnsupportedAddonProblemTypeName),

@@ -86,6 +86,71 @@ public class WorkshopVpkAddon : VpkAddon
     }
 
     /// <summary>
+    /// True when the item's payload file is a GMA archive: Garry's Mod items download as one, and
+    /// Garry's Mod is the only game that can mount it. A VPK payload or no payload gives false.
+    /// </summary>
+    public bool IsGmaPayload => CurrentVpkFileName is not null
+        && CurrentVpkFileName.EndsWith(".gma", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The path of the item's GMA payload file, or null when the payload is not a GMA.</summary>
+    public string? GmaFilePath => IsGmaPayload ? VpkFilePath : null;
+
+    public Task? CheckGmaValidityTask { get; private set => NotifyAndSetIfChanged(ref field, value); } = null;
+
+    protected override Task CheckFileValidity()
+    {
+        // A GMA payload is not a VPK: the VPK reader would flag every valid Garry's Mod item as
+        // an invalid VPK, so the file is validated as a GMA archive instead.
+        if (IsGmaPayload)
+        {
+            return CheckGmaFileValidity();
+        }
+        return base.CheckFileValidity();
+    }
+
+    private Task CheckGmaFileValidity()
+    {
+        if (CheckGmaValidityTask is { IsCompleted: false })
+        {
+            return CheckGmaValidityTask;
+        }
+
+        Task GetTask()
+        {
+            var addonTaskCreator = this.GetValidTaskCreator();
+            return Task.Run(async () =>
+            {
+                InvalidGmaFileProblem? problem = null;
+                try
+                {
+                    if (File.Exists(GmaFilePath) && !GmaUtils.TryReadFileTable(GmaFilePath, out _))
+                    {
+                        problem = new(this);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Error(ex, "Exception occurred during checking the workshop GMA file: {FilePath}", GmaFilePath);
+                    problem = new(this);
+                }
+                await addonTaskCreator.StartNew(self => self.SetProblem(problem)).ConfigureAwait(false);
+            });
+        }
+
+        var checkTask = GetTask();
+        CheckGmaValidityTask = checkTask;
+        checkTask.ContinueWith(_ =>
+        {
+            if (CheckGmaValidityTask == checkTask)
+            {
+                CheckGmaValidityTask = null;
+            }
+        }, Root.TaskScheduler);
+
+        return checkTask;
+    }
+
+    /// <summary>
     /// Whether the payload of the item is on disk: a VPK file, or a folder of loose files.
     /// </summary>
     public bool HasContent => VpkFilePath is not null || CurrentContentDirectoryName is not null;
@@ -534,6 +599,7 @@ public class WorkshopVpkAddon : VpkAddon
         }
         var downloadService = Root.DownloadService;
         bool invalid = false;
+        bool pfdUnavailable = false;
 
         try
         {
@@ -592,6 +658,10 @@ public class WorkshopVpkAddon : VpkAddon
                             return;
                         }
                     }
+                    // The Steam web API is not reachable, but SteamCMD does not need it. A missing
+                    // payload is still downloaded; only the title, tags and update detection have
+                    // to wait for a check that succeeds.
+                    pfdUnavailable = result.Status == GetPublishedFileDetailsResultStatus.Failed;
                 }
             }
 
@@ -648,48 +718,51 @@ public class WorkshopVpkAddon : VpkAddon
                 }
             }
 
-            if (pfd is not null)
+            if (pfd is not null || pfdUnavailable)
             {
-                invalid = await addonTaskCreator.StartNew(self =>
+                if (pfd is not null)
                 {
-                    if (self.RequestAutoSetName)
+                    invalid = await addonTaskCreator.StartNew(self =>
                     {
-                        blockMove.Dispose();
-
-                        var name = self.Parent.GetUniqueChildName(pfd.Title);
-                        try
+                        if (self.RequestAutoSetName)
                         {
-                            self.Name = name;
-                        }
-                        catch (Exception ex)
-                        {
-                            Log.Error(ex, "Exception occurred during setting the name of the workshop vpk addon.");
-                        }
+                            blockMove.Dispose();
 
-                        blockMove = self.BlockMove();
-                        UpdatePaths(self);
-                    }
-
-                    if (self.RequestApplyTagsFromWorkshop)
-                    {
-                        var tags = pfd.Tags;
-                        if (tags is not null)
-                        {
-                            foreach (var tagObj in tags)
+                            var name = self.Parent.GetUniqueChildName(pfd.Title);
+                            try
                             {
-                                self.AddTag(tagObj?.Tag);
+                                self.Name = name;
                             }
-                            self.RequestApplyTagsFromWorkshop = false;
+                            catch (Exception ex)
+                            {
+                                Log.Error(ex, "Exception occurred during setting the name of the workshop vpk addon.");
+                            }
+
+                            blockMove = self.BlockMove();
+                            UpdatePaths(self);
                         }
+
+                        if (self.RequestApplyTagsFromWorkshop)
+                        {
+                            var tags = pfd.Tags;
+                            if (tags is not null)
+                            {
+                                foreach (var tagObj in tags)
+                                {
+                                    self.AddTag(tagObj?.Tag);
+                                }
+                                self.RequestApplyTagsFromWorkshop = false;
+                            }
+                        }
+                    }).ConfigureAwait(false);
+                    if (invalid)
+                    {
+                        return;
                     }
-                }).ConfigureAwait(false);
-                if (invalid)
-                {
-                    return;
                 }
 
                 byte[]? image = null;
-                string imageUrl = pfd.PreviewUrl;
+                string imageUrl = pfd?.PreviewUrl ?? "";
                 try
                 {
                     invalid = await addonTaskCreator.StartNew(self => blockMove.Dispose()).ConfigureAwait(false);
@@ -739,33 +812,45 @@ public class WorkshopVpkAddon : VpkAddon
 
                 bool needDownload = false;
 
-                if (metaInfo is null)
+                if (pfd is not null)
                 {
-                    needDownload = true;
-                }
-                else
-                {
-                    if (metaInfo.PublishedFileId != publishedFileId)
+                    if (metaInfo is null)
                     {
                         needDownload = true;
                     }
-                    if (metaInfo.TimeUpdated != pfd.TimeUpdated)
+                    else
                     {
-                        bool isAutoUpdate = false;
-                        invalid = await addonTaskCreator.StartNew(self => isAutoUpdate = self.IsAutoUpdateActually).ConfigureAwait(false);
-                        if (invalid)
+                        if (metaInfo.PublishedFileId != publishedFileId)
                         {
-                            return;
+                            needDownload = true;
                         }
-                        if (isAutoUpdate)
+                        if (metaInfo.TimeUpdated != pfd.TimeUpdated)
+                        {
+                            bool isAutoUpdate = false;
+                            invalid = await addonTaskCreator.StartNew(self => isAutoUpdate = self.IsAutoUpdateActually).ConfigureAwait(false);
+                            if (invalid)
+                            {
+                                return;
+                            }
+                            if (isAutoUpdate)
+                            {
+                                needDownload = true;
+                            }
+                        }
+                        if (!IsPayloadPresent(dirPath, metaInfo))
                         {
                             needDownload = true;
                         }
                     }
-                    if (!IsPayloadPresent(dirPath, metaInfo))
-                    {
-                        needDownload = true;
-                    }
+                }
+                else
+                {
+                    // The details are unreachable, but SteamCMD does not need them: the presence of
+                    // the payload alone decides whether to download. The title, tags and update
+                    // detection are picked up by a later check that reaches the web API.
+                    needDownload = metaInfo is null
+                        || metaInfo.PublishedFileId != publishedFileId
+                        || !IsPayloadPresent(dirPath, metaInfo);
                 }
 
                 if (needDownload)
@@ -773,12 +858,12 @@ public class WorkshopVpkAddon : VpkAddon
                     string? downloadedFileName = null;
                     string? downloadedDirectoryName = null;
                     Exception? downloadException = null;
-                    string downloadUrl = pfd.FileUrl;
+                    string downloadUrl = pfd?.FileUrl ?? "";
                     string downloadFilePath = dirPath;
 
                     if (!string.IsNullOrWhiteSpace(downloadUrl))
                     {
-                        string downloadFileName = $"{pfd.Title}-time_updated-{pfd.TimeUpdated}.vpk";
+                        string downloadFileName = $"{pfd!.Title}-time_updated-{pfd.TimeUpdated}.vpk";
                         downloadFileName = FileSystemUtils.SanitizeFileName(downloadFileName);
                         if (downloadFileName == "")
                         {
@@ -818,7 +903,7 @@ public class WorkshopVpkAddon : VpkAddon
                         // account that owns the game.
                         downloadUrl = $"https://steamcommunity.com/sharedfiles/filedetails/?id={publishedFileId}";
                         using var steamCmdDownload = new SteamCmdDownloadItem(
-                            downloadUrl, dirPath, (long)Math.Min(pfd.FileSize, long.MaxValue));
+                            downloadUrl, dirPath, pfd is null ? 0 : (long)Math.Min(pfd.FileSize, long.MaxValue));
                         using var downloadCts = CancellationTokenSource.CreateLinkedTokenSource(
                             cancellationToken, steamCmdDownload.CancellationToken);
                         invalid = await addonTaskCreator.StartNew(self => self.DownloadItem = steamCmdDownload).ConfigureAwait(false);
@@ -853,12 +938,28 @@ public class WorkshopVpkAddon : VpkAddon
                         }
                     }
 
+                    // Steam serves a few workshop items over a direct URL whose payload type the
+                    // title-based file name can't know in advance: a Garry's Mod item is a GMA
+                    // archive, not a VPK. Give the file the extension the rest of the pipeline
+                    // dispatches on.
+                    if (downloadedFileName is { } payloadName && payloadName.EndsWith(".vpk", StringComparison.OrdinalIgnoreCase))
+                    {
+                        string payloadPath = Path.Join(dirPath, payloadName);
+                        if (!VpkUtils.IsVpkFile(payloadPath) && GmaUtils.TryReadFileTable(payloadPath, out _))
+                        {
+                            string gmaName = FileSystemUtils.GetUniqueFileName(
+                                Path.ChangeExtension(payloadName, ".gma"), dirPath);
+                            File.Move(payloadPath, Path.Join(dirPath, gmaName));
+                            downloadedFileName = gmaName;
+                        }
+                    }
+
                     if (downloadException is null && (downloadedFileName is not null || downloadedDirectoryName is not null))
                     {
                         metaInfo = new WorkshopVpkMetaInfo()
                         {
                             PublishedFileId = publishedFileId,
-                            TimeUpdated = pfd.TimeUpdated,
+                            TimeUpdated = pfd?.TimeUpdated ?? 0,
                             CurrentFile = downloadedFileName,
                             CurrentDirectory = downloadedDirectoryName
                         };
@@ -975,25 +1076,49 @@ public class WorkshopVpkAddon : VpkAddon
     }
 
     /// <summary>
-    /// Moves a downloaded payload into the addon directory: the single VPK it consists of stays a
-    /// VPK, anything else becomes the content folder.
+    /// Moves a downloaded payload into the addon directory: the single VPK or GMA it consists of
+    /// stays a file, anything else becomes the content folder.
     /// </summary>
     private static (string? FileName, string? DirectoryName) InstallPayload(string contentPath, string dirPath)
     {
         string[] rootFiles = Directory.EnumerateFiles(contentPath).ToArray();
-        if (rootFiles.Length == 1 && Path.GetExtension(rootFiles[0]).Equals(".vpk", StringComparison.OrdinalIgnoreCase))
+        if (rootFiles.Length == 1)
         {
-            string fileName = FileSystemUtils.SanitizeFileName(Path.GetFileName(rootFiles[0]));
-            if (fileName.Length == 0)
+            string rootFile = rootFiles[0];
+            string extension = Path.GetExtension(rootFile);
+            if (extension.Equals(".vpk", StringComparison.OrdinalIgnoreCase) || extension.Equals(".gma", StringComparison.OrdinalIgnoreCase))
             {
-                fileName = "UNNAMED.vpk";
-            }
-            fileName = FileSystemUtils.GetUniqueFileName(fileName, dirPath);
-            File.Move(rootFiles[0], Path.Join(dirPath, fileName));
+                string fileName = FileSystemUtils.SanitizeFileName(Path.GetFileName(rootFile));
+                if (fileName.Length == 0)
+                {
+                    fileName = "UNNAMED" + extension;
+                }
+                fileName = FileSystemUtils.GetUniqueFileName(fileName, dirPath);
+                File.Move(rootFile, Path.Join(dirPath, fileName));
 
-            // A previous version of the item may have been a folder.
-            DeleteContentDirectory(dirPath);
-            return (fileName, null);
+                // A previous version of the item may have been a folder.
+                DeleteContentDirectory(dirPath);
+                return (fileName, null);
+            }
+
+            // A legacy workshop item arrives through SteamCMD as a single LZMA-compressed GMA
+            // carrying no real extension: Steam itself decompresses it, SteamCMD does not.
+            if (Path.GetFileName(rootFile).EndsWith("_legacy.bin", StringComparison.OrdinalIgnoreCase))
+            {
+                string fileName = FileSystemUtils.GetUniqueFileName("addon.gma", dirPath);
+                string gmaPath = Path.Join(dirPath, fileName);
+                if (!LzmaUtils.TryDecompressFile(rootFile, gmaPath))
+                {
+                    throw new InvalidDataException($"The legacy payload {Path.GetFileName(rootFile)} is not a valid LZMA stream.");
+                }
+                if (!GmaUtils.TryReadFileTable(gmaPath, out _))
+                {
+                    FileSystemUtils.Delete(gmaPath);
+                    throw new InvalidDataException($"The decompressed legacy payload is not a GMA archive.");
+                }
+                DeleteContentDirectory(dirPath);
+                return (fileName, null);
+            }
         }
 
         // The engine mounts a folder of loose files from custom/ exactly like a VPK, so the files
@@ -1015,9 +1140,10 @@ public class WorkshopVpkAddon : VpkAddon
     {
         if (metaInfo.CurrentFile is { Length: > 0 } currentFile)
         {
-            // A VPK payload always carries its extension; a record without one is stale, and the
-            // engine could not mount such a file either.
-            return currentFile.EndsWith(".vpk", StringComparison.OrdinalIgnoreCase)
+            // A single-file payload always carries its extension; a record without one is stale,
+            // and the engine could not mount such a file either.
+            return (currentFile.EndsWith(".vpk", StringComparison.OrdinalIgnoreCase)
+                || currentFile.EndsWith(".gma", StringComparison.OrdinalIgnoreCase))
                 && File.Exists(Path.Join(dirPath, currentFile));
         }
         if (metaInfo.CurrentDirectory is { Length: > 0 } currentDirectory)
@@ -1175,6 +1301,11 @@ public class WorkshopVpkAddon : VpkAddon
             tasks.Add(downloadCheckTask);
         }
 
+        if (CheckGmaValidityTask is { } gmaTask)
+        {
+            tasks.Add(gmaTask);
+        }
+
         if (_getPublishedFileDetailsTask != null)
         {
             tasks.Add(_getPublishedFileDetailsTask);
@@ -1209,6 +1340,27 @@ public class WorkshopVpkAddon : VpkAddon
         IsAutoUpdate = save.IsAutoUpdate;
         RequestAutoSetName = save.RequestAutoSetName;
         RequestApplyTagsFromWorkshop = save.RequestApplyTagsFromWorkshop;
+
+        // The payload shape lives in the .workshop meta file, not in the save. Read it here so
+        // the node carries its payload from the start instead of after the first download check:
+        // the publisher and the problem checks all dispatch on the payload shape.
+        try
+        {
+            string dirPath = FullFilePath;
+            string metaInfoPath = Path.Join(dirPath, MetaInfoFileName);
+            if (File.Exists(metaInfoPath))
+            {
+                var metaInfo = JsonConvert.DeserializeObject<WorkshopVpkMetaInfo>(
+                    File.ReadAllText(metaInfoPath), s_metaInfoJsonSettings);
+                bool payloadPresent = metaInfo is not null && IsPayloadPresent(dirPath, metaInfo);
+                _currentVpkFileName = payloadPresent ? metaInfo!.CurrentFile : null;
+                _currentContentDirectoryName = payloadPresent ? metaInfo!.CurrentDirectory : null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Exception occurred during reading meta info file at load: {Name}", Name);
+        }
     }
 
     private Task<GetPublishedFileDetailsResult> DoGetPublishedFileDetailsAsync(CancellationToken cancellationToken)

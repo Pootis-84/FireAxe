@@ -86,7 +86,7 @@ public static class AddonConflictUtils
                 actualAddon = addon;
             }
             // Groups, references without a source and placeholder nodes ship no files.
-            if (actualAddon is not (VpkAddon or FolderAddon))
+            if (actualAddon is not (VpkAddon or GmaAddon or FolderAddon))
             {
                 continue;
             }
@@ -168,6 +168,20 @@ public static class AddonConflictUtils
 
                     if (addon is VpkAddon vpkAddon)
                     {
+                        if (addon is WorkshopVpkAddon { IsGmaPayload: true } workshopGma)
+                        {
+                            // The item's payload is a GMA archive; the file list comes from the
+                            // GMA file table, not from a VPK.
+                            if (workshopGma.GmaFilePath is { } workshopGmaPath
+                                && GmaUtils.TryReadFileTable(workshopGmaPath, out var workshopGmaInfo))
+                            {
+                                foreach (var entry in workshopGmaInfo.Entries)
+                                {
+                                    AddFile(entry.Path);
+                                }
+                            }
+                            continue;
+                        }
                         if (vpkAddon.VpkFilePath is not { } vpkPath || !File.Exists(vpkPath))
                         {
                             // A workshop item of another game is a folder of loose files inside
@@ -184,6 +198,19 @@ public static class AddonConflictUtils
                                 catch (Exception ex)
                                 {
                                     Log.Error(ex, "Exception occurred during enumerating the workshop addon content: {FolderPath}", contentPath);
+                                }
+                            }
+                            continue;
+                        }
+                        // A workshop item of Garry's Mod is a GMA archive, which the VPK reader
+                        // can't parse.
+                        if (vpkPath.EndsWith(".gma", StringComparison.OrdinalIgnoreCase))
+                        {
+                            if (GmaUtils.TryReadFileTable(vpkPath, out var gmaFileInfo))
+                            {
+                                foreach (var entry in gmaFileInfo.Entries)
+                                {
+                                    AddFile(entry.Path);
                                 }
                             }
                             continue;
@@ -207,6 +234,18 @@ public static class AddonConflictUtils
                             {
                                 AddFile(entry.GetFullPath());
                             }
+                        }
+                    }
+                    else if (addon is GmaAddon gmaAddon)
+                    {
+                        string gmaPath = gmaAddon.FullFilePath;
+                        if (!File.Exists(gmaPath) || !GmaUtils.TryReadFileTable(gmaPath, out var fileInfo))
+                        {
+                            continue;
+                        }
+                        foreach (var entry in fileInfo.Entries)
+                        {
+                            AddFile(entry.Path);
                         }
                     }
                     else if (addon is FolderAddon folderAddon)

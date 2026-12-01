@@ -267,28 +267,34 @@ public sealed class AddonListPublisher : IAddonPublisher
 }
 
 /// <summary>
-/// Every other Source game: the engine scans <c>&lt;game&gt;/custom</c> on startup, expands every
-/// subfolder or VPK directly inside it, sorts the results alphabetically and appends them as
-/// search paths. A file is resolved by walking the search paths in order and taking the first
-/// hit, so the entry that sorts first wins. Mounting an addon therefore means creating a link
-/// directly in that folder, named so that a higher priority sorts earlier.
+/// Mounts the enabled addons of a library as links into a folder the engine scans on startup and
+/// sorts alphabetically: every entry becomes a search path and a file is resolved by walking the
+/// search paths in order and taking the first hit, so the entry that sorts first wins. The link
+/// name therefore carries an inverted priority. The publishers differ only in the folder they
+/// link into (<c>&lt;game&gt;/custom</c> for most games, <c>garrysmod/addons</c> for Garry's Mod)
+/// and in the addon shapes their engine can mount.
 /// </summary>
-public sealed class CustomFolderPublisher : IAddonPublisher
+public abstract class SearchPathPublisher : IAddonPublisher
 {
-    public static CustomFolderPublisher Instance { get; } = new();
+    protected const int MaxPriority = 9999;
 
-    private const int MaxPriority = 9999;
+    protected static readonly Regex s_pushedNameRegex = new(@"^\d{4}_");
 
-    private static readonly Regex s_pushedNameRegex = new(@"^\d{4}_");
-
-    public bool SupportsAddon(AddonNode addon)
+    /// <summary>The mount name built from the addon's name. Derived classes may normalize it further.</summary>
+    protected virtual string GetMountName(AddonNode addon)
     {
         ArgumentNullException.ThrowIfNull(addon);
 
-        // The engine mounts a subfolder of custom just like a VPK, so both shapes are pushable.
-        // Left 4 Dead 2 has no custom folder; its publisher rejects folder addons.
-        return addon is VpkAddon or FolderAddon;
+        return FileSystemUtils.SanitizeFileName(addon.Name);
     }
+
+    /// <summary>The directory inside the game installation that the links are created in.</summary>
+    protected abstract string GetMountDirectory(SourceGame game, string gamePath);
+
+    /// <summary>Mounts one addon as a link named <paramref name="name"/>; failures are collected.</summary>
+    protected abstract void MountAddon(AddonNode actualAddon, string mountDirectory, string name, List<string> failures);
+
+    public abstract bool SupportsAddon(AddonNode addon);
 
     public void Publish(AddonRoot root, SourceGame game, string gamePath)
     {
@@ -296,10 +302,10 @@ public sealed class CustomFolderPublisher : IAddonPublisher
         ArgumentNullException.ThrowIfNull(game);
         ArgumentNullException.ThrowIfNull(gamePath);
 
-        string customPath = GamePathUtils.GetCustomPath(game, gamePath);
-        Directory.CreateDirectory(customPath);
+        string mountDirectory = GetMountDirectory(game, gamePath);
+        Directory.CreateDirectory(mountDirectory);
 
-        DeleteOldLinks(customPath);
+        DeleteOldLinks(mountDirectory);
 
         var addons = root.Nodes.SelectMany(addon => addon.GetAllNodesEnabledInHierarchy()).ToArray();
 
@@ -330,26 +336,13 @@ public sealed class CustomFolderPublisher : IAddonPublisher
             // before letters, so managed addons also win over loose folders the user put there.
             int rank = Math.Min(ranks[addon.PriorityInHierarchy], MaxPriority);
             string prefix = $"{MaxPriority - rank:D4}_";
-            string name = prefix + FileSystemUtils.SanitizeFileName(addon.Name);
+            string name = prefix + GetMountName(addon);
 
-            if (actualAddon is VpkAddon vpkAddon)
+            // An invalid reference has no source addon; it was already flagged as a problem, so
+            // like the other unsupported shapes it is simply not mounted.
+            if (actualAddon is not null)
             {
-                if (vpkAddon.VpkFilePath is { } vpkPath && File.Exists(vpkPath))
-                {
-                    LinkVpk(vpkPath, customPath, name, failures);
-                }
-                else if (actualAddon is WorkshopVpkAddon { ContentDirectoryPath: { } contentPath } && Directory.Exists(contentPath))
-                {
-                    LinkFile(contentPath, Path.Join(customPath, name), failures);
-                }
-            }
-            else if (actualAddon is FolderAddon folderAddon)
-            {
-                string folderPath = folderAddon.FullFilePath;
-                if (Directory.Exists(folderPath))
-                {
-                    LinkFile(folderPath, Path.Join(customPath, name), failures);
-                }
+                MountAddon(actualAddon, mountDirectory, name, failures);
             }
         }
 
@@ -359,9 +352,9 @@ public sealed class CustomFolderPublisher : IAddonPublisher
         }
     }
 
-    private static void DeleteOldLinks(string customPath)
+    protected virtual void DeleteOldLinks(string mountDirectory)
     {
-        foreach (var entry in new DirectoryInfo(customPath).EnumerateFileSystemInfos())
+        foreach (var entry in new DirectoryInfo(mountDirectory).EnumerateFileSystemInfos())
         {
             if ((entry.Attributes & FileAttributes.ReparsePoint) == 0)
             {
@@ -378,6 +371,92 @@ public sealed class CustomFolderPublisher : IAddonPublisher
             catch (Exception ex)
             {
                 Log.Information(ex, "Exception occurred during deleting the pushed addon link {Path}.", entry.FullName);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Creates a symbolic link at <paramref name="linkPath"/> pointing at a file or directory.
+    /// </summary>
+    protected static void LinkFile(string sourcePath, string linkPath, List<string> failures)
+    {
+        try
+        {
+            if (FileSystemUtils.Exists(linkPath))
+            {
+                // Only a link of ours may be replaced: the mount directory is shared with the
+                // user, and deleting a real file there would lose their data.
+                if ((File.GetAttributes(linkPath) & FileAttributes.ReparsePoint) == 0)
+                {
+                    Log.Warning("The addon path {LinkPath} already exists and is not a link; skipping it.", linkPath);
+                    failures.Add($"{linkPath}: the path already exists and is not a link.");
+                    return;
+                }
+                FileSystemUtils.Delete(linkPath);
+            }
+            if (Directory.Exists(sourcePath))
+            {
+                Directory.CreateSymbolicLink(linkPath, sourcePath);
+            }
+            else
+            {
+                File.CreateSymbolicLink(linkPath, sourcePath);
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "Exception occurred during linking the addon file {SourcePath} to {LinkPath}.", sourcePath, linkPath);
+            failures.Add($"{linkPath}: {ex.Message}");
+        }
+    }
+}
+
+/// <summary>
+/// Every Source game except Left 4 Dead 2 and Garry's Mod: the engine scans <c>&lt;game&gt;/custom</c>
+/// on startup, expands every subfolder or VPK directly inside it, sorts the results alphabetically
+/// and appends them as search paths. A file is resolved by walking the search paths in order and
+/// taking the first hit, so the entry that sorts first wins. Mounting an addon therefore means
+/// creating a link directly in that folder, named so that a higher priority sorts earlier.
+/// </summary>
+public sealed class CustomFolderPublisher : SearchPathPublisher
+{
+    public static CustomFolderPublisher Instance { get; } = new();
+
+    public override bool SupportsAddon(AddonNode addon)
+    {
+        ArgumentNullException.ThrowIfNull(addon);
+
+        // The engine mounts a subfolder of custom just like a VPK, so both shapes are pushable.
+        // Left 4 Dead 2 has no custom folder; its publisher rejects folder addons.
+        return addon is VpkAddon or FolderAddon;
+    }
+
+    protected override string GetMountDirectory(SourceGame game, string gamePath)
+    {
+        return GamePathUtils.GetCustomPath(game, gamePath);
+    }
+
+    protected override void MountAddon(AddonNode actualAddon, string mountDirectory, string name, List<string> failures)
+    {
+        ArgumentNullException.ThrowIfNull(actualAddon);
+
+        if (actualAddon is VpkAddon vpkAddon)
+        {
+            if (vpkAddon.VpkFilePath is { } vpkPath && File.Exists(vpkPath))
+            {
+                LinkVpk(vpkPath, mountDirectory, name, failures);
+            }
+            else if (actualAddon is WorkshopVpkAddon { ContentDirectoryPath: { } contentPath } && Directory.Exists(contentPath))
+            {
+                LinkFile(contentPath, Path.Join(mountDirectory, name), failures);
+            }
+        }
+        else if (actualAddon is FolderAddon folderAddon)
+        {
+            string folderPath = folderAddon.FullFilePath;
+            if (Directory.Exists(folderPath))
+            {
+                LinkFile(folderPath, Path.Join(mountDirectory, name), failures);
             }
         }
     }
@@ -401,36 +480,163 @@ public sealed class CustomFolderPublisher : IAddonPublisher
             LinkFile(chunkPath, Path.Join(targetDirectory, $"{nameNoExt}_{index}.vpk"), failures);
         }
     }
+}
 
-    private static void LinkFile(string sourcePath, string linkPath, List<string> failures)
+/// <summary>
+/// Garry's Mod: the engine mounts every subfolder of <c>garrysmod/addons</c> as a search path in
+/// alphabetical order, and a <c>.gma</c> file directly inside a subfolder is mounted with it. A
+/// file is resolved by taking the first hit among the search paths, so the entry that sorts first
+/// wins and the link name carries an inverted priority. The Garry's Mod engine reads no VPKs, so
+/// a VPK addon cannot be mounted; a workshop item is mounted once its content is a folder.
+/// </summary>
+public sealed class GmodAddonsPublisher : SearchPathPublisher
+{
+    public static GmodAddonsPublisher Instance { get; } = new();
+
+    public override bool SupportsAddon(AddonNode addon)
     {
-        try
+        ArgumentNullException.ThrowIfNull(addon);
+
+        // VPKs of any shape are unreadable by Garry's Mod; a workshop item mounts only when its
+        // payload is the GMA archive such items download as.
+        if (addon is WorkshopVpkAddon workshop)
         {
-            if (FileSystemUtils.Exists(linkPath))
+            return workshop.IsGmaPayload;
+        }
+        return addon is FolderAddon or GmaAddon;
+    }
+
+    protected override string GetMountDirectory(SourceGame game, string gamePath)
+    {
+        return GamePathUtils.GetAddonsPath(game, gamePath);
+    }
+
+    protected override string GetMountName(AddonNode addon)
+    {
+        ArgumentNullException.ThrowIfNull(addon);
+
+        // Garry's Mod's filesystem can't open addon paths containing consecutive spaces: the
+        // mount normalizes them and the open misses the real file. Collapse every run of spaces;
+        // the name inside the library keeps its original form.
+        string name = base.GetMountName(addon);
+        var sb = new System.Text.StringBuilder(name.Length);
+        bool lastSpace = false;
+        foreach (char c in name)
+        {
+            if (c == ' ')
             {
-                // Only a link of ours may be replaced: the custom folder is shared with the user,
-                // and deleting a real file there would lose their data.
-                if ((File.GetAttributes(linkPath) & FileAttributes.ReparsePoint) == 0)
+                if (lastSpace)
                 {
-                    Log.Warning("The addon path {LinkPath} already exists and is not a link; skipping it.", linkPath);
-                    failures.Add($"{linkPath}: the path already exists and is not a link.");
-                    return;
+                    continue;
                 }
-                FileSystemUtils.Delete(linkPath);
-            }
-            if (Directory.Exists(sourcePath))
-            {
-                Directory.CreateSymbolicLink(linkPath, sourcePath);
+                lastSpace = true;
             }
             else
             {
-                File.CreateSymbolicLink(linkPath, sourcePath);
+                lastSpace = false;
             }
+            sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    protected override void MountAddon(AddonNode actualAddon, string mountDirectory, string name, List<string> failures)
+    {
+        ArgumentNullException.ThrowIfNull(actualAddon);
+
+        if (actualAddon is WorkshopVpkAddon { IsGmaPayload: true } workshopGma)
+        {
+            if (workshopGma.VpkFilePath is { } gmaPath && File.Exists(gmaPath))
+            {
+                LinkGma(gmaPath, mountDirectory, name, failures);
+            }
+        }
+        else if (actualAddon is GmaAddon gmaAddon)
+        {
+            string gmaPath = gmaAddon.FullFilePath;
+            if (File.Exists(gmaPath))
+            {
+                LinkGma(gmaPath, mountDirectory, name, failures);
+            }
+        }
+        else if (actualAddon is FolderAddon folderAddon)
+        {
+            string folderPath = folderAddon.FullFilePath;
+            if (Directory.Exists(folderPath))
+            {
+                LinkFile(folderPath, Path.Join(mountDirectory, name), failures);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Links a GMA archive. The engine mounts a .gma only from inside a subfolder of addons,
+    /// never from the folder root, so the archive gets a subdirectory of its own.
+    /// </summary>
+    private static void LinkGma(string gmaPath, string mountDirectory, string name, List<string> failures)
+    {
+        string subDirectoryPath = Path.Join(mountDirectory, name);
+        try
+        {
+            Directory.CreateDirectory(subDirectoryPath);
         }
         catch (Exception ex)
         {
-            Log.Error(ex, "Exception occurred during linking the addon file {SourcePath} to {LinkPath}.", sourcePath, linkPath);
-            failures.Add($"{linkPath}: {ex.Message}");
+            Log.Error(ex, "Exception occurred during creating the addon subdirectory {Path}.", subDirectoryPath);
+            failures.Add($"{subDirectoryPath}: {ex.Message}");
+            return;
+        }
+        LinkFile(gmaPath, Path.Join(subDirectoryPath, name + ".gma"), failures);
+    }
+
+    protected override void DeleteOldLinks(string mountDirectory)
+    {
+        base.DeleteOldLinks(mountDirectory);
+
+        // A .gma addon mounts as a real subdirectory holding the .gma link, which the
+        // reparse-point filter above can't see. A stale one contains a link of ours; a directory
+        // the user put there never does.
+        foreach (var directory in new DirectoryInfo(mountDirectory).EnumerateDirectories())
+        {
+            if (!s_pushedNameRegex.IsMatch(directory.Name))
+            {
+                continue;
+            }
+            bool containsOwnLink = false;
+            try
+            {
+                foreach (var entry in directory.EnumerateFileSystemInfos())
+                {
+                    if ((entry.Attributes & FileAttributes.ReparsePoint) != 0)
+                    {
+                        containsOwnLink = true;
+                        break;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Information(ex, "Exception occurred during checking the pushed addon subdirectory {Path}.", directory.FullName);
+                continue;
+            }
+            if (!containsOwnLink)
+            {
+                continue;
+            }
+            try
+            {
+                // The tree can't be deleted recursively: .NET refuses to descend into the .gma
+                // reparse point inside. Remove the children first, then the empty directory.
+                foreach (var entry in directory.EnumerateFileSystemInfos())
+                {
+                    FileSystemUtils.Delete(entry.FullName);
+                }
+                Directory.Delete(directory.FullName);
+            }
+            catch (Exception ex)
+            {
+                Log.Information(ex, "Exception occurred during deleting the pushed addon subdirectory {Path}.", directory.FullName);
+            }
         }
     }
 }
