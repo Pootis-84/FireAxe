@@ -1,0 +1,8 @@
+[Desktop Entry]
+Name=FireAxe-Ex
+Exec=/usr/bin/FireAxe-Ex
+Icon=fireaxe
+Type=Application
+Categories=Game;Utility;
+Comment=An open-source Avalonia-based addon manager for Source games
+Terminal=false

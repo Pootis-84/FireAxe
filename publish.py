@@ -59,7 +59,7 @@ def publish(context: dict[str, str], runtime: Optional[str]):
     subprocess.run(process_args)
 
     archive_type = 'zip'
-    archive_file_noext = os.path.join(publish_dir, f'FireAxe-{version}-{runtime_name}')
+    archive_file_noext = os.path.join(publish_dir, f'FireAxe-Ex-{version}-{runtime_name}')
     archive_file = archive_file_noext + '.' + archive_type
 
     if os.path.exists(archive_file):
@@ -69,9 +69,9 @@ def publish(context: dict[str, str], runtime: Optional[str]):
 
     # AppImage
     if runtime != None and runtime.startswith('linux'):
-        appdir = os.path.join('PublishContents', 'Linux', 'AppImage', 'FireAxe.AppDir')
+        appdir = os.path.join('PublishContents', 'Linux', 'AppImage', 'FireAxe-Ex.AppDir')
         appdir_bin = os.path.join(appdir, 'usr', 'bin')
-        appimage_file = os.path.join(publish_dir, f'FireAxe-{version}-{runtime_name}.AppImage')
+        appimage_file = os.path.join(publish_dir, f'FireAxe-Ex-{version}-{runtime_name}.AppImage')
 
         if os.path.exists(appdir_bin):
             send2trash(appdir_bin)
@@ -79,7 +79,7 @@ def publish(context: dict[str, str], runtime: Optional[str]):
 
         os.chmod(os.path.join(appdir, 'AppRun'), 
                  stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH | stat.S_IWUSR | stat.S_IWGRP | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
-        os.chmod(os.path.join(appdir, 'usr', 'bin', 'FireAxe'), 
+        os.chmod(os.path.join(appdir, 'usr', 'bin', 'FireAxe-Ex'), 
                  stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH | stat.S_IWUSR | stat.S_IWGRP | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
         subprocess.run(['appimagetool', appdir, appimage_file])

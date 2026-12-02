@@ -2,4 +2,4 @@
 
 APPDIR="$(dirname "$(readlink -f "$0")")"
 
-exec "$APPDIR/usr/bin/FireAxe" "$@"
+exec "$APPDIR/usr/bin/FireAxe-Ex" "$@"

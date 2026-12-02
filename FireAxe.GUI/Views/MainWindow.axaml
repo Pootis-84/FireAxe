@@ -10,7 +10,7 @@
         x:Class="FireAxe.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Icon="/Assets/AppLogo.ico"
-        Title="{Binding TitleExtraInfo, StringFormat=FireAxe{0}}"
+        Title="{Binding TitleExtraInfo, StringFormat=FireAxe-Ex{0}}"
         WindowStartupLocation="CenterScreen"
         Width="1145" Height="700">
   <DockPanel>

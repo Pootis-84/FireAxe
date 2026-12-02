@@ -10,9 +10,9 @@ namespace FireAxe;
 
 public static class AppGlobal
 {
-    public const string DefaultUpdateCheckRepository = "Pootis-84/FireAxe";
+    public const string DefaultUpdateCheckRepository = "Pootis-84/FireAxe-Ex";
 
-    public const string GithubRepoLink = "https://github.com/Pootis-84/FireAxe";
+    public const string GithubRepoLink = "https://github.com/Pootis-84/FireAxe-Ex";
 
     public const string OriginalGithubRepoLink = "https://github.com/ktxiaok/FireAxe";
 

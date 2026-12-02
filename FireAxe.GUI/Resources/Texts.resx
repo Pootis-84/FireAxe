@@ -121,7 +121,7 @@
     <value>Abort</value>
   </data>
   <data name="AboutApp" xml:space="preserve">
-    <value>About FireAxe</value>
+    <value>About FireAxe-Ex</value>
   </data>
   <data name="OriginalAuthorColon" xml:space="preserve">
     <value>Original Author: </value>
@@ -805,7 +805,7 @@
     <value>Refreshing...</value>
   </data>
   <data name="CrashReporterMessageHeader" xml:space="preserve">
-    <value>FireAxe crashed due to an unhandled exception. The following is the details of the exception:</value>
+    <value>FireAxe-Ex crashed due to an unhandled exception. The following is the details of the exception:</value>
   </data>
   <data name="Find" xml:space="preserve">
     <value>Find</value>
@@ -1084,7 +1084,7 @@
     <value>No problems found.</value>
   </data>
   <data name="AppAlreadyRunningMessage" xml:space="preserve">
-    <value>FireAxe is already running. Only one instance is allowed to run at the same time.</value>
+    <value>FireAxe-Ex is already running. Only one instance is allowed to run at the same time.</value>
   </data>
   <data name="FileBackup" xml:space="preserve">
     <value>File Backup</value>

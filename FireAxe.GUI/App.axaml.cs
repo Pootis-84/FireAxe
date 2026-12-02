@@ -18,6 +18,7 @@ namespace FireAxe;
 
 public partial class App : Application
 {
+    // Kept as "FireAxe" after the rename to FireAxe-Ex so an existing Settings.json still loads.
     public const string DocumentDirectoryName = "FireAxe";
 
     private IServiceProvider? _services = null;

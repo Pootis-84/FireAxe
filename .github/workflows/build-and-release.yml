@@ -1,4 +1,4 @@
-# FireAxe 构建与发布工作流
+# FireAxe-Ex 构建与发布工作流
 #
 # 触发方式（只看 HEAD 提交的标题行，即第一行）：
 #   1) 标题含 [CI]       —— 构建 Windows / Linux 两个平台的产物，不上传 Release
@@ -13,10 +13,10 @@
 #   - Release 的 tag 使用 Directory.Build.props 中的版本号（如 0.7.6），与程序内置的更新检查逻辑一致
 #
 # 产物命名与本地 publish.py / 上游 Release 保持一致：
-#   FireAxe-<version>-win-x64.zip         Windows x64（自包含，无需安装 .NET）
-#   FireAxe-<version>-portable.zip        便携版（框架依赖，需要 .NET 10 运行时）
-#   FireAxe-<version>-linux-x64.zip       Linux x64（自包含）
-#   FireAxe-<version>-linux-x64.AppImage  Linux x64（AppImage）
+#   FireAxe-Ex-<version>-win-x64.zip         Windows x64（自包含，无需安装 .NET）
+#   FireAxe-Ex-<version>-portable.zip        便携版（框架依赖，需要 .NET 10 运行时）
+#   FireAxe-Ex-<version>-linux-x64.zip       Linux x64（自包含）
+#   FireAxe-Ex-<version>-linux-x64.AppImage  Linux x64（AppImage）
 
 name: Build and Release
 
@@ -196,8 +196,8 @@ jobs:
           Add-Type -AssemblyName System.IO.Compression.FileSystem
           $dist = (Resolve-Path dist).Path
           $items = @(
-            @{ Source = 'out/win-x64';  Name = "FireAxe-${env:VERSION}-win-x64.zip" },
-            @{ Source = 'out/portable'; Name = "FireAxe-${env:VERSION}-portable.zip" }
+            @{ Source = 'out/win-x64';  Name = "FireAxe-Ex-${env:VERSION}-win-x64.zip" },
+            @{ Source = 'out/portable'; Name = "FireAxe-Ex-${env:VERSION}-portable.zip" }
           )
           foreach ($item in $items) {
             $source = (Resolve-Path $item.Source).Path
@@ -272,7 +272,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
-          (cd out/linux-x64 && zip -qry "$GITHUB_WORKSPACE/dist/FireAxe-${VERSION}-linux-x64.zip" .)
+          (cd out/linux-x64 && zip -qry "$GITHUB_WORKSPACE/dist/FireAxe-Ex-${VERSION}-linux-x64.zip" .)
           ls -lh dist
 
       - name: Build AppImage
@@ -281,16 +281,16 @@ jobs:
         run: |
           set -euo pipefail
 
-          appdir="$RUNNER_TEMP/FireAxe.AppDir"
+          appdir="$RUNNER_TEMP/FireAxe-Ex.AppDir"
           rm -rf "$appdir"
-          cp -a PublishContents/Linux/AppImage/FireAxe.AppDir "$appdir"
+          cp -a PublishContents/Linux/AppImage/FireAxe-Ex.AppDir "$appdir"
           mkdir -p "$appdir/usr/bin"
           cp -a out/linux-x64/. "$appdir/usr/bin/"
           # 统一换行符：appimagetool 会拒绝包含 CRLF 的 .desktop 文件
           find "$appdir" -type f \( -name '*.desktop' -o -name 'AppRun' \) \
             -exec sed -i 's/\r$//' {} +
           # AppRun 和主程序必须可执行（仓库中不保留可执行位）
-          chmod +x "$appdir/AppRun" "$appdir/usr/bin/FireAxe"
+          chmod +x "$appdir/AppRun" "$appdir/usr/bin/FireAxe-Ex"
 
           tool="$RUNNER_TEMP/appimagetool-x86_64.AppImage"
           rm -f "$tool"
@@ -310,8 +310,8 @@ jobs:
           mkdir -p dist
           # 运行环境没有 FUSE，使用 APPIMAGE_EXTRACT_AND_RUN 直接解包运行
           ARCH=x86_64 APPIMAGE_EXTRACT_AND_RUN=1 "$tool" "$appdir" \
-            "dist/FireAxe-${VERSION}-linux-x64.AppImage"
-          chmod +x "dist/FireAxe-${VERSION}-linux-x64.AppImage"
+            "dist/FireAxe-Ex-${VERSION}-linux-x64.AppImage"
+          chmod +x "dist/FireAxe-Ex-${VERSION}-linux-x64.AppImage"
           ls -lh dist
 
       - name: Upload artifacts
@@ -378,10 +378,10 @@ jobs:
             echo
             echo "| 平台 | 文件 |"
             echo "| --- | --- |"
-            echo "| Windows x64（自包含，免安装） | \`FireAxe-${VERSION}-win-x64.zip\` |"
-            echo "| 便携版（需要 .NET 10 运行时） | \`FireAxe-${VERSION}-portable.zip\` |"
-            echo "| Linux x64（AppImage） | \`FireAxe-${VERSION}-linux-x64.AppImage\` |"
-            echo "| Linux x64（压缩包，自包含） | \`FireAxe-${VERSION}-linux-x64.zip\` |"
+            echo "| Windows x64（自包含，免安装） | \`FireAxe-Ex-${VERSION}-win-x64.zip\` |"
+            echo "| 便携版（需要 .NET 10 运行时） | \`FireAxe-Ex-${VERSION}-portable.zip\` |"
+            echo "| Linux x64（AppImage） | \`FireAxe-Ex-${VERSION}-linux-x64.AppImage\` |"
+            echo "| Linux x64（压缩包，自包含） | \`FireAxe-Ex-${VERSION}-linux-x64.zip\` |"
             echo
             echo "> Windows 版需要以管理员身份运行（用于写入游戏目录）。"
             echo
@@ -466,7 +466,7 @@ jobs:
           LINUX_RESULT: ${{ needs.build-linux.result }}
         run: |
           {
-            echo "### FireAxe 构建报告"
+            echo "### FireAxe-Ex 构建报告"
             echo
             echo "| 项目 | 值 |"
             echo "| --- | --- |"

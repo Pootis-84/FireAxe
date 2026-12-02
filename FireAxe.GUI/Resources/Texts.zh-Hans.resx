@@ -121,7 +121,7 @@
     <value>终止</value>
   </data>
   <data name="AboutApp" xml:space="preserve">
-    <value>关于 FireAxe</value>
+    <value>关于 FireAxe-Ex</value>
   </data>
   <data name="OriginalAuthorColon" xml:space="preserve">
     <value>原作者：</value>
@@ -805,7 +805,7 @@
     <value>刷新中...</value>
   </data>
   <data name="CrashReporterMessageHeader" xml:space="preserve">
-    <value>FireAxe因一个未处理的异常而崩溃，以下是该异常的详情：</value>
+    <value>FireAxe-Ex 因一个未处理的异常而崩溃，以下是该异常的详情：</value>
   </data>
   <data name="Find" xml:space="preserve">
     <value>查找</value>
@@ -1084,7 +1084,7 @@
     <value>没有发现问题。</value>
   </data>
   <data name="AppAlreadyRunningMessage" xml:space="preserve">
-    <value>FireAxe正在运行中。在同一时间只允许运行一个实例。</value>
+    <value>FireAxe-Ex 正在运行中。在同一时间只允许运行一个实例。</value>
   </data>
   <data name="FileBackup" xml:space="preserve">
     <value>文件备份</value>
