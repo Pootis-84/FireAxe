@@ -62,6 +62,30 @@ public static class GmaUtils
     private const int MaxRequiredContentCount = 4096;
     private const int MaxEntryCount = 1 << 20;
 
+    /// <summary>
+    /// Whether the file starts with the GMA magic. A name ending in .gma is not proof by itself:
+    /// a legacy workshop payload is installed under that name while still LZMA-compressed.
+    /// </summary>
+    public static bool HasMagic(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+
+        try
+        {
+            using var stream = File.OpenRead(path);
+            Span<byte> header = stackalloc byte[4];
+            if (stream.Read(header) != 4)
+            {
+                return false;
+            }
+            return BinaryPrimitives.ReadUInt32LittleEndian(header) == 0x44414D47; // "GMAD"
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
     public static bool TryReadFileTable(string path, [NotNullWhen(true)] out GmaFileInfo? fileInfo)
     {
         ArgumentNullException.ThrowIfNull(path);

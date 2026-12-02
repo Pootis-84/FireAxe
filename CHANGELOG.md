@@ -1,3 +1,5 @@
+# Unreleased
+- fix: a Garry's Mod workshop item whose GMA archive carries a zero steam id is no longer mistaken for an LZMA-compressed legacy payload and deleted after download
 # v0.8.0
 - change: the project is renamed FireAxe-Ex; the executable, the release archives and the Linux package carry the new name, while the settings directory and the addon libraries keep their paths, so an upgrade loses nothing
 - add: addons of every supported Source game can be managed, not only Left 4 Dead 2: a library belongs to one game (stored in the .addonroot file), the Game menu lists every game that has a library, and the new Game -> Manage... window holds each game's library directory, install directory, custom launch options and descriptive fields (a game FireAxe doesn't know can be added there)

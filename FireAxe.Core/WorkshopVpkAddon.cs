@@ -1232,9 +1232,18 @@ public class WorkshopVpkAddon : VpkAddon
         {
             return fileName;
         }
-        if (!LzmaUtils.IsLzmaAloneFile(filePath))
+        // The content decides before the stream shape: a GMA whose steam id field is zero has the
+        // shape of an LZMA-alone header (the size reads as zero), so checking LZMA first would
+        // feed the payload to the decoder and destroy it. The magic alone is not proof the
+        // archive is usable — a truncated download starts with it too — so the file table is read
+        // before the payload can be recorded: an unreadable archive fails the download instead.
+        if (GmaUtils.HasMagic(filePath))
         {
-            if (fileName.EndsWith(".gma", StringComparison.OrdinalIgnoreCase) || !GmaUtils.TryReadFileTable(filePath, out _))
+            if (!GmaUtils.TryReadFileTable(filePath, out _))
+            {
+                throw new InvalidDataException($"The payload {fileName} is not a readable GMA archive.");
+            }
+            if (fileName.EndsWith(".gma", StringComparison.OrdinalIgnoreCase))
             {
                 return fileName;
             }
@@ -1246,6 +1255,11 @@ public class WorkshopVpkAddon : VpkAddon
                 File.Move(filePath, gmaPath);
             }
             return gmaName;
+        }
+        // Anything that is not an LZMA-alone stream is kept under its own name.
+        if (!LzmaUtils.IsLzmaAloneFile(filePath))
+        {
+            return fileName;
         }
 
         // The decompressed archive is written next to the compressed payload, which keeps its own
