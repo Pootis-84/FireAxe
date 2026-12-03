@@ -1,4 +1,4 @@
-# Unreleased
+# v0.8.1
 - fix: a Garry's Mod workshop item whose GMA archive carries a zero steam id is no longer mistaken for an LZMA-compressed legacy payload and deleted after download
 # v0.8.0
 - change: the project is renamed FireAxe-Ex; the executable, the release archives and the Linux package carry the new name, while the settings directory and the addon libraries keep their paths, so an upgrade loses nothing
